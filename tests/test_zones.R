@@ -36,7 +36,12 @@ z <- rank_cells(tm, margin_min = 2)
 stopifnot(identical(as.character(z$zone), c("First", "Second", "Third")),
           identical(z$first, c("Chewton", "Castlemaine", "Castlemaine")), identical(z$second, c("Harcourt", "Chewton", "Harcourt")))
 near(z$lead_min, c(3, -3, -16)); stopifnot(identical(z$contested, c(FALSE, FALSE, FALSE)))
-stopifnot(identical(rank_cells(tm, margin_min = 3)$contested[1:2], c(TRUE, TRUE)))       # |lead| <= margin
+stopifnot(identical(rank_cells(tm, margin_min = 3)$contested[1:2], c(TRUE, TRUE)))       # |gap| <= margin
+# contested means within the margin of ANY other brigade, not just the best one
+stopifnot(identical(rank_cells(tm, margin_min = 3)$n_within, c(1L, 2L, 0L)))             # y: 3 min from both others
+stopifnot(identical(rank_cells(tm, margin_min = 5)$n_within, c(2L, 2L, 0L)))
+far <- matrix(c(10, 5, 11), 1, dimnames = list("f", c("Chewton", "Castlemaine", "Harcourt")))
+stopifnot(rank_cells(far, margin_min = 2)$contested)                                      # 5 min behind the first, but 1 min off Harcourt
 near(rank_cells(tm, home_delay_min = 4)$home_eta, c(9, 13, 24))                           # turnout delay: Chewton only
 stopifnot(identical(as.character(rank_cells(tm, home_delay_min = 4)$zone)[1], "Second"))
 near(rank_cells(tm, speed_factor = 0.5)$first_eta, c(10, 12, 8))                          # everyone twice as slow

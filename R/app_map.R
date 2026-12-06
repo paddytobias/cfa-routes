@@ -1,16 +1,16 @@
 # Leaflet building blocks for the app. They take data and return map objects.
 
 verdict_colours <- c(
-  "Chewton first" = "#0072B2", "Within margin" = "#56B4E9", "Ahead of some paged" = "#E69F00",
-  "Slower than all paged" = "#D55E00", "Chewton paged" = "#999999", "No comparison" = "#CCCCCC"
+  "Within margin" = "#0072B2", "Outside margin" = "#E69F00",
+  "Chewton paged" = "#999999", "No comparison" = "#CCCCCC"
 )
 
 incident_popup <- function(v) {
-  sprintf("<b>%s</b><br>%s<br>Paged: %s<br>Chewton ETA: %s min<br>First paged: %s<br>Verdict: <b>%s</b>",
+  sprintf("<b>%s</b><br>%s<br>Paged: %s<br>Chewton ETA: %s min<br>Nearest paged: %s<br>Within margin of: %s paged<br>Verdict: <b>%s</b>",
           format(v$event_time, "%a %d %b %H:%M"), v$incident_address, v$paged,
           ifelse(is.na(v$chewton_eta), "n/a", sprintf("%.1f", v$chewton_eta)),
-          ifelse(is.na(v$first_paged), "n/a", sprintf("%s %.1f min", v$first_paged, v$first_paged_eta)),
-          v$verdict)
+          ifelse(is.na(v$nearest_paged), "n/a", sprintf("%s %.1f min", v$nearest_paged, v$nearest_paged_eta)),
+          ifelse(is.na(v$n_within_margin), "n/a", v$n_within_margin), v$verdict)
 }
 
 # Keyed Carto tiles when CARTO_BASEMAP_URL is set, else the free Positron tiles.
@@ -93,7 +93,7 @@ zone_popup <- function(z, home = "Chewton") {
 }
 
 # Replace the zone tiles. `zones` is rank_cells() output and `bounds` cell_bounds(); cells
-# whose lead is within the margin get a dark outline when `outline_contested` is set.
+# within the margin of any other brigade get a dark outline when `outline_contested` is set.
 add_zone_cells <- function(map, zones, bounds, outline_contested = TRUE, home = "Chewton") {
   map <- leaflet::clearGroup(map, "zones")
   if (is.null(zones) || nrow(zones) == 0) return(map)

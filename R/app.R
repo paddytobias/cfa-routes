@@ -46,11 +46,10 @@ kpi_boxes <- function(s, margin) {
   bslib::layout_column_wrap(
     width = "150px", fill = FALSE,
     box("Incidents compared", s$comparable, sprintf("%d where Chewton was not paged", s$comparable), "#343A40", "list-check"),
-    box("Chewton first", pct(s$first), sprintf("%d of %d incidents", s$first, s$comparable), verdict_colours[["Chewton first"]], "trophy"),
-    box("Within margin", pct(s$within_margin), sprintf("within %g min of the first brigade", margin), verdict_colours[["Within margin"]], "stopwatch", "#000000"),
-    box("Ahead of some", pct(s$beats_some), "beats at least one paged brigade", verdict_colours[["Ahead of some paged"]], "ranking-star", "#000000"),
-    box("Median difference", if (is.na(s$median_minutes_ahead)) "–" else sprintf("%+.1f min", s$median_minutes_ahead),
-        "to first paged (+ = Chewton earlier)", "#6C757D", "clock")
+    box("Within margin", pct(s$within_margin), sprintf("within %g min of at least one paged brigade", margin), verdict_colours[["Within margin"]], "stopwatch"),
+    box("Outside margin", pct(s$outside_margin), sprintf("more than %g min from every paged brigade", margin), verdict_colours[["Outside margin"]], "arrows-left-right", "#000000"),
+    box("Median gap", if (is.na(s$median_gap_min)) "–" else sprintf("%.1f min", s$median_gap_min),
+        "to the closest paged brigade", "#6C757D", "clock")
   )
 }
 
@@ -64,7 +63,7 @@ app_ui <- function() {
       shiny::selectInput("incident", "Incident (or click a marker)", choices = NULL),
       shiny::hr(),
       shiny::sliderInput("handicap", "Extra time for Chewton to turn out (min)", 0, 10, 0, step = 0.5),
-      shiny::sliderInput("margin", "Within X minutes of the first paged brigade's arrival", 0, 5, 2, step = 0.5),
+      shiny::sliderInput("margin", "Within X minutes of any paged brigade's arrival", 0, 5, 2, step = 0.5),
       shiny::sliderInput("speed", "Speed factor, all brigades (0.9 = trucks 10% slower than Google's car time)", 0.6, 1.2, 0.9, step = 0.05),
       shiny::checkboxInput("complete_only", "Only incidents where every paged brigade could be compared", FALSE),
     
@@ -87,7 +86,7 @@ app_ui <- function() {
         bslib::card_header("Where would Chewton be first or second on scene?"),
         full_screen = TRUE,
         shiny::uiOutput("zone_note"),
-        shiny::checkboxInput("outline_contested", "Outline squares where Chewton is within the margin of the next brigade", TRUE),
+        shiny::checkboxInput("outline_contested", "Outline squares where Chewton is within the margin of any other brigade", TRUE),
         shiny::checkboxGroupInput("excluded", "Brigades unable to respond", choices = NULL, inline = TRUE),
         leaflet::leafletOutput("zone_map", height = "65vh")
       )
@@ -109,11 +108,11 @@ app_ui <- function() {
 }
 
 table_for_display <- function(v) {
-  v <- v[order(-v$minutes_ahead, na.last = TRUE), ]
   data.frame(
     When = format(v$event_time, "%a %d %b %H:%M"), Incident = v$incident_address, Paged = v$paged,
-    `Chewton ETA (min)` = v$chewton_eta, `First paged` = ifelse(is.na(v$first_paged), NA, sprintf("%s (%.1f min)", v$first_paged, v$first_paged_eta)),
-    `Minutes ahead` = v$minutes_ahead, Verdict = as.character(v$verdict), check.names = FALSE
+    `Chewton ETA (min)` = v$chewton_eta,
+    `Nearest paged` = ifelse(is.na(v$nearest_paged), NA, sprintf("%s (%.1f min)", v$nearest_paged, v$nearest_paged_eta)),
+    `Gap to nearest (min)` = v$nearest_gap_min, `Paged within margin` = v$n_within_margin, Verdict = as.character(v$verdict), check.names = FALSE
   )
 }
 
@@ -121,7 +120,7 @@ table_for_display <- function(v) {
 # drives its sort order; the table opens newest first.
 incidents_datatable <- function(v) {
   tab <- table_for_display(v)
-  tab$`Sort key` <- as.numeric(v$event_time[order(-v$minutes_ahead, na.last = TRUE)])
+  tab$`Sort key` <- as.numeric(v$event_time)
   key <- ncol(tab) - 1L  # 0-based index for DataTables
   DT::datatable(
     tab, rownames = FALSE, fillContainer = TRUE, class = "table table-striped table-sm", options = list(
@@ -132,7 +131,7 @@ incidents_datatable <- function(v) {
       ),
       pageLength = 25, scrollX = TRUE, language = list(emptyTable = "No incidents")
     )
-  ) |> DT::formatRound(c("Chewton ETA (min)", "Minutes ahead"), 1)
+  ) |> DT::formatRound(c("Chewton ETA (min)", "Gap to nearest (min)"), 1)
 }
 
 app_server <- function(data, home = "Chewton") {

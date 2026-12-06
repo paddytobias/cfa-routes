@@ -1,13 +1,15 @@
 # The case for Chewton: pure functions over the comparison table from
 # db_read_comparison(). No I/O, no Shiny.
 
-verdict_levels <- c("Chewton first", "Within margin", "Ahead of some paged",
-                    "Slower than all paged", "Chewton paged", "No comparison")
+verdict_levels <- c("Within margin", "Outside margin", "Chewton paged", "No comparison")
 
 # Classify one incident. `rows` are its station rows from the comparison table.
 # Times are Google's predicted car times, scaled by `speed_factor`; `handicap_min`
 # is extra time added to Chewton only (turnout delay); `margin_min` is how close
-# behind the first paged brigade still counts as "within margin".
+# Chewton's arrival must be to a paged brigade's, ahead or behind, to count as
+# "within margin". One brigade is enough, not just the first to arrive: the
+# estimates are uncertain, so this shows how many responders Chewton can't be
+# told apart from.
 incident_verdict <- function(rows, home, speed_factor, handicap_min, margin_min) {
   eta <- rows$duration_traffic_min / speed_factor
   is_home <- rows$station == home
@@ -17,13 +19,13 @@ incident_verdict <- function(rows, home, speed_factor, handicap_min, margin_min)
   paged_eta <- sort(setNames(eta[paged], rows$station[paged]))
 
   has_comparison <- !is.na(chewton) && length(paged_eta) > 0
-  first <- if (has_comparison) min(paged_eta) else NA_real_
+  gap <- paged_eta - chewton                             # positive: Chewton arrives earlier
+  nearest <- if (has_comparison) which.min(abs(gap)) else NA_integer_
+  n_within <- if (has_comparison) sum(abs(gap) <= margin_min) else NA_integer_
   verdict <- if (chewton_paged) "Chewton paged"
     else if (!has_comparison) "No comparison"
-    else if (chewton < first) "Chewton first"
-    else if (chewton <= first + margin_min) "Within margin"
-    else if (chewton < max(paged_eta)) "Ahead of some paged"
-    else "Slower than all paged"
+    else if (n_within > 0) "Within margin"
+    else "Outside margin"
 
   data.frame(
     incident = rows$incident[1], event_time = rows$event_time[1],
@@ -31,10 +33,10 @@ incident_verdict <- function(rows, home, speed_factor, handicap_min, margin_min)
     n_compared = length(paged_eta) + chewton_paged,
     complete = (length(paged_eta) + chewton_paged) >= rows$n_paged[1],
     chewton_eta = chewton, chewton_km = rows$distance_km[is_home][1],
-    first_paged = if (has_comparison) names(paged_eta)[1] else NA_character_,
-    first_paged_eta = first,
-    minutes_ahead = first - chewton,                     # positive: Chewton arrives first
-    beats_some = has_comparison && chewton < max(paged_eta),
+    nearest_paged = if (has_comparison) names(paged_eta)[nearest] else NA_character_,
+    nearest_paged_eta = if (has_comparison) paged_eta[[nearest]] else NA_real_,
+    nearest_gap_min = if (has_comparison) gap[[nearest]] else NA_real_,   # positive: Chewton earlier
+    n_within_margin = n_within,
     chewton_rank = if (has_comparison) 1L + sum(paged_eta < chewton) else NA_integer_,
     paged_etas = paste(sprintf("%s %.1f", names(paged_eta), paged_eta), collapse = ", "),
     verdict = factor(verdict, levels = verdict_levels),
@@ -54,18 +56,15 @@ incident_verdicts <- function(comparison, home = "Chewton", speed_factor = 1,
 
 # Counts over the incidents where a Chewton-vs-paged comparison exists.
 case_summary <- function(verdicts) {
-  comparable <- verdicts[verdicts$verdict %in% c("Chewton first", "Within margin",
-                                                  "Ahead of some paged", "Slower than all paged"), ]
+  comparable <- verdicts[verdicts$verdict %in% c("Within margin", "Outside margin"), ]
   v <- comparable$verdict
   list(
     incidents = nrow(verdicts),
     comparable = nrow(comparable),
     chewton_paged = sum(verdicts$verdict == "Chewton paged"),
-    first = sum(v == "Chewton first"),
     within_margin = sum(v == "Within margin"),
-    beats_some = sum(comparable$beats_some),
-    slower = sum(v == "Slower than all paged"),
-    median_minutes_ahead = if (nrow(comparable)) median(comparable$minutes_ahead) else NA_real_
+    outside_margin = sum(v == "Outside margin"),
+    median_gap_min = if (nrow(comparable)) median(abs(comparable$nearest_gap_min)) else NA_real_
   )
 }
 
@@ -74,12 +73,11 @@ headline <- function(summary, margin_min) {
   if (summary$comparable == 0) return("No incidents with a Chewton-versus-paged comparison yet.")
   pct <- function(n) sprintf("%d of %d (%.0f%%)", n, summary$comparable, 100 * n / summary$comparable)
   sprintf(paste0(
-    "Across %d incidents where Chewton was not paged: Chewton would have arrived before the first ",
-    "paged brigade in %s; within %g min of it in a further %s; and ahead of at least one paged ",
-    "brigade in %s. It would have been slower than every paged brigade in %s. ",
-    "Median difference to the first paged brigade: %+.1f min (positive = Chewton earlier)."),
-    summary$comparable, pct(summary$first), margin_min, pct(summary$within_margin),
-    pct(summary$beats_some), pct(summary$slower), summary$median_minutes_ahead)
+    "Across %d incidents where Chewton was not paged: Chewton's estimated arrival was within %g min of ",
+    "at least one paged brigade's in %s, and more than %g min from every paged brigade's in %s. ",
+    "Median gap to the closest paged brigade: %.1f min."),
+    summary$comparable, margin_min, pct(summary$within_margin), margin_min, pct(summary$outside_margin),
+    summary$median_gap_min)
 }
 
 # Station-by-station table for one incident, scaled the same way as the verdicts.
