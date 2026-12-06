@@ -8,12 +8,12 @@ Would Chewton CFA have reached local incidents faster than the brigades that wer
 
 1. `extract_incidents.R` pulls recent alerts for Chewton and its neighbouring brigades (Castlemaine, Campbells Creek, Harcourt, Elphinstone, Taradale, Fryerstown) from a [PagerMon](https://github.com/pagermon/pagermon) feed and stores new incidents in a SQLite database.
 2. New incidents and stations are geocoded, then routed from every station with the Google Maps Routes API, which supplies predicted traffic-aware travel times and road geometry.
-3. The app reads the database and, for each incident, compares Chewton's estimated arrival with the first paged brigade.
+3. The app reads the database and, for each incident, compares Chewton's estimated arrival with each paged brigade's, and counts how many it is within the margin of.
 
 The app lets you adjust:
 
 - extra turnout time for Chewton
-- the margin that counts as "within X minutes" of the first brigade
+- the margin that counts as "within X minutes" of any paged brigade, ahead or behind, so you can see how far the arrival-time estimates leave Chewton indistinguishable from the brigades that went
 - a speed factor for all brigades, since Google's times are for ordinary cars
 
 It shows headline figures, a map of the routes, a sortable table of all incidents and a CSV download.
@@ -43,7 +43,7 @@ Rscript run.R                 # route pending incidents and write results/route_
 
 ### Turnout zones
 
-The **Turnout zones** tab maps where Chewton would arrive first, second or later across the district, using the speed factor, Chewton turnout time and margin from the sidebar, plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within 25 km of Chewton:
+The **Turnout zones** tab maps where Chewton would arrive first, second or later across the district, using the speed factor, Chewton turnout time and margin from the sidebar (squares within the margin of any other brigade can be outlined), plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within 25 km of Chewton:
 
 ```sh
 Rscript fetch_grid.R         # pilot: 600 station/cell pairs, nearest Chewton first

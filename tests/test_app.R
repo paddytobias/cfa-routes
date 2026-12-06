@@ -7,8 +7,8 @@ mk <- function(incident, etas, paged, t, n_paged = length(paged)) data.frame(
   paged = paste(paged, collapse = ", "), n_paged = n_paged, station = names(etas), station_paged = names(etas) %in% paged,
   duration_traffic_min = unname(etas), distance_km = unname(etas) / 2, traffic_delay_min = 1, stringsAsFactors = FALSE)
 comparison <- rbind(
-  mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine", "2026-11-10 10:00:00"),                       # Chewton first
-  mk("d", c(Chewton = 15, Castlemaine = 8), "Castlemaine", "2026-11-14 10:00:00"),                      # slower
+  mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine", "2026-11-10 10:00:00"),                       # 3 min ahead
+  mk("d", c(Chewton = 15, Castlemaine = 8), "Castlemaine", "2026-11-14 10:00:00"),                      # 7 min behind
   mk("x", c(Chewton = 5, Castlemaine = 8), c("Castlemaine", "Malmsbury"), "2026-11-16 10:00:00"))       # incomplete
 data <- list(comparison = comparison,
              stations = data.frame(station = c("Chewton", "Castlemaine"), lat = c(-37.1, -37.0), lng = c(144.2, 144.3)),
@@ -18,7 +18,7 @@ defaults <- list(handicap = 0, margin = 2, speed = 1, complete_only = TRUE)
 
 shiny::testServer(app_server(data), {
   do.call(session$setInputs, defaults)
-  stopifnot(grepl("Across 2 incidents", output$headline), grepl("1 of 2 \\(50%\\)", output$headline),
+  stopifnot(grepl("Across 2 incidents", output$headline), grepl("in 0 of 2 \\(0%\\)", output$headline), grepl("in 2 of 2 \\(100%\\)", output$headline),
             grepl("1 incident excluded", output$headline))
   stopifnot(nrow(verdicts()) == 2, identical(unname(verdicts()$incident), c("d", "a")))
   session$setInputs(incident = "a")
@@ -31,7 +31,7 @@ shiny::testServer(app_server(data), {
   session$setInputs(handicap = 4)                                                             # 4 min turnout delay for Chewton
   stopifnot(verdicts()$verdict[verdicts()$incident == "a"] == "Within margin")
   tab <- table_for_display(verdicts())
-  stopifnot(nrow(tab) == 3, names(tab)[1:2] == c("When", "Incident"), tab$Incident[3] == "ADDR d")   # most negative last
+  stopifnot(nrow(tab) == 3, names(tab)[1:2] == c("When", "Incident"), tab$Incident[3] == "ADDR a")   # newest first
   dt <- incidents_datatable(verdicts())$x
   stopifnot(setequal(dt$data$Incident, c("ADDR a", "ADDR d", "ADDR x")),
             identical(dt$options$order[[1]], list(0L, "desc")),
@@ -39,7 +39,7 @@ shiny::testServer(app_server(data), {
             identical(dt$data$`Sort key`, as.numeric(verdicts()$event_time[match(dt$data$Incident, paste("ADDR", verdicts()$incident))])))
 
   session$setInputs(handicap = 0, speed = 0.5)                                                # everyone twice as slow: gaps double
-  stopifnot(all.equal(verdicts()$minutes_ahead[verdicts()$incident == "a"], 6))
+  stopifnot(all.equal(verdicts()$nearest_gap_min[verdicts()$incident == "a"], 6))
 })
 
 # empty database: a message, not an error

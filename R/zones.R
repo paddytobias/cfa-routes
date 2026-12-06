@@ -25,7 +25,9 @@ cell_time_matrix <- function(cell_times) {
 # incident analysis), `home_delay_min` is turnout time added to the home brigade
 # only, and `excluded` stations are treated as unable to respond. `lead_min` is
 # how far ahead of the best other brigade the home brigade is (negative: behind
-# the first); a cell is `contested` when that lead is within `margin_min`.
+# the first). `n_within` counts the other brigades whose arrival is within
+# `margin_min` of the home brigade's, ahead or behind; a cell is `contested`
+# when there is at least one.
 rank_cells <- function(times_min, home = "Chewton", speed_factor = 1, home_delay_min = 0,
                        excluded = character(), margin_min = 2) {
   stopifnot(home %in% colnames(times_min))
@@ -41,6 +43,7 @@ rank_cells <- function(times_min, home = "Chewton", speed_factor = 1, home_delay
       first = names(arrivals)[1], second = names(arrivals)[2],
       first_eta = unname(arrivals[1]), second_eta = unname(arrivals[2]),
       lead_min = if (is.na(rank) || length(others) == 0) NA_real_ else min(others) - x[[home]],
+      n_within = if (is.na(rank)) 0L else sum(abs(others - x[[home]]) <= margin_min),
       stringsAsFactors = FALSE, row.names = NULL)
   }
   if (nrow(eta) == 0) return(NULL)
@@ -48,7 +51,7 @@ rank_cells <- function(times_min, home = "Chewton", speed_factor = 1, home_delay
   zone <- ifelse(is.na(out$home_rank), "No data", zone_levels[pmin(out$home_rank, 4L)])
   cbind(cell_id = rownames(eta), out,
         zone = factor(zone, levels = zone_levels),
-        contested = !is.na(out$lead_min) & abs(out$lead_min) <= margin_min,
+        contested = out$n_within > 0,
         stringsAsFactors = FALSE)
 }
 
