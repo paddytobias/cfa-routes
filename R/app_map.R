@@ -6,11 +6,12 @@ verdict_colours <- c(
 )
 
 incident_popup <- function(v) {
-  sprintf("<b>%s</b><br>%s<br>Paged: %s<br>Chewton ETA: %s min<br>Nearest paged: %s<br>Within margin of: %s paged<br>Verdict: <b>%s</b>",
+  sprintf("<b>%s</b><br>%s<br>Paged: %s<br>Chewton ETA: %s min<br>Nearest paged: %s<br>Within margin of: %s paged<br>Ahead of some paged: %s<br>Verdict: <b>%s</b>",
           format(v$event_time, "%a %d %b %H:%M"), v$incident_address, v$paged,
           ifelse(is.na(v$chewton_eta), "n/a", sprintf("%.1f", v$chewton_eta)),
           ifelse(is.na(v$nearest_paged), "n/a", sprintf("%s %.1f min", v$nearest_paged, v$nearest_paged_eta)),
-          ifelse(is.na(v$n_within_margin), "n/a", v$n_within_margin), v$verdict)
+          ifelse(is.na(v$n_within_margin), "n/a", v$n_within_margin),
+          ifelse(is.na(v$beats_some), "n/a", ifelse(v$beats_some, "yes", "no")), v$verdict)
 }
 
 # Keyed Carto tiles when CARTO_BASEMAP_URL is set, else the free Positron tiles.

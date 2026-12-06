@@ -46,6 +46,7 @@ kpi_boxes <- function(s, margin) {
   bslib::layout_column_wrap(
     width = "150px", fill = FALSE,
     box("Incidents compared", s$comparable, sprintf("%d where Chewton was not paged", s$comparable), "#343A40", "list-check"),
+    box("Ahead of some", pct(s$beats_some), "beats at least one paged brigade", "#E69F00", "ranking-star", "#000000"),
     box("Within margin", pct(s$within_margin), sprintf("within %g min of at least one paged brigade", margin), verdict_colours[["Within margin"]], "stopwatch"),
     box("Outside margin", pct(s$outside_margin), sprintf("more than %g min from every paged brigade", margin), verdict_colours[["Outside margin"]], "arrows-left-right", "#000000"),
     box("Median gap", if (is.na(s$median_gap_min)) "–" else sprintf("%.1f min", s$median_gap_min),
@@ -112,7 +113,7 @@ table_for_display <- function(v) {
     When = format(v$event_time, "%a %d %b %H:%M"), Incident = v$incident_address, Paged = v$paged,
     `Chewton ETA (min)` = v$chewton_eta,
     `Nearest paged` = ifelse(is.na(v$nearest_paged), NA, sprintf("%s (%.1f min)", v$nearest_paged, v$nearest_paged_eta)),
-    `Gap to nearest (min)` = v$nearest_gap_min, `Paged within margin` = v$n_within_margin, Verdict = as.character(v$verdict), check.names = FALSE
+    `Ahead of some paged` = ifelse(v$beats_some, "Yes", "No"), `Gap to nearest (min)` = v$nearest_gap_min, `Paged within margin` = v$n_within_margin, Verdict = as.character(v$verdict), check.names = FALSE
   )
 }
 

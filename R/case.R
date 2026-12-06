@@ -37,6 +37,7 @@ incident_verdict <- function(rows, home, speed_factor, handicap_min, margin_min)
     nearest_paged_eta = if (has_comparison) paged_eta[[nearest]] else NA_real_,
     nearest_gap_min = if (has_comparison) gap[[nearest]] else NA_real_,   # positive: Chewton earlier
     n_within_margin = n_within,
+    beats_some = has_comparison && chewton < max(paged_eta),   # arrives before at least one paged brigade
     chewton_rank = if (has_comparison) 1L + sum(paged_eta < chewton) else NA_integer_,
     paged_etas = paste(sprintf("%s %.1f", names(paged_eta), paged_eta), collapse = ", "),
     verdict = factor(verdict, levels = verdict_levels),
@@ -62,6 +63,7 @@ case_summary <- function(verdicts) {
     incidents = nrow(verdicts),
     comparable = nrow(comparable),
     chewton_paged = sum(verdicts$verdict == "Chewton paged"),
+    beats_some = sum(comparable$beats_some),
     within_margin = sum(v == "Within margin"),
     outside_margin = sum(v == "Outside margin"),
     median_gap_min = if (nrow(comparable)) median(abs(comparable$nearest_gap_min)) else NA_real_
@@ -73,11 +75,12 @@ headline <- function(summary, margin_min) {
   if (summary$comparable == 0) return("No incidents with a Chewton-versus-paged comparison yet.")
   pct <- function(n) sprintf("%d of %d (%.0f%%)", n, summary$comparable, 100 * n / summary$comparable)
   sprintf(paste0(
-    "Across %d incidents where Chewton was not paged: Chewton's estimated arrival was within %g min of ",
-    "at least one paged brigade's in %s, and more than %g min from every paged brigade's in %s. ",
+    "Across %d incidents where Chewton was not paged: Chewton would have arrived ahead of at least one ",
+    "paged brigade in %s. Its estimated arrival was within %g min of at least one paged brigade's in %s, ",
+    "and more than %g min from every paged brigade's in %s. ",
     "Median gap to the closest paged brigade: %.1f min."),
-    summary$comparable, margin_min, pct(summary$within_margin), margin_min, pct(summary$outside_margin),
-    summary$median_gap_min)
+    summary$comparable, pct(summary$beats_some), margin_min, pct(summary$within_margin), margin_min,
+    pct(summary$outside_margin), summary$median_gap_min)
 }
 
 # Station-by-station table for one incident, scaled the same way as the verdicts.

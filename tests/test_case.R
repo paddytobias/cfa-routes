@@ -52,10 +52,10 @@ comp <- rbind(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine", t = "2026-
 vs <- incident_verdicts(comp)
 stopifnot(identical(vs$incident, c("e", "d", "c", "a")))
 s <- case_summary(vs)
-stopifnot(s$incidents == 4, s$comparable == 3, s$chewton_paged == 1, s$within_margin == 1, s$outside_margin == 2,
+stopifnot(s$incidents == 4, s$comparable == 3, s$chewton_paged == 1, s$beats_some == 2, s$within_margin == 1, s$outside_margin == 2,    # a, c beat Castlemaine/Harcourt; d does not
           s$median_gap_min == 3)    # nearest gaps (3, -1, -7) -> |.| 3, 1, 7 -> 3
 h <- headline(s, 2)
-stopifnot(grepl("within 2 min of at least one paged brigade's in 1 of 3 \\(33%\\)", h),
+stopifnot(grepl("ahead of at least one paged brigade in 2 of 3", h), grepl("within 2 min of at least one paged brigade's in 1 of 3 \\(33%\\)", h),
           grepl("more than 2 min from every paged brigade's in 2 of 3", h), grepl("3.0 min", h))
 stopifnot(grepl("No incidents", headline(case_summary(incident_verdicts(mk("e", c(Chewton = 5), "Chewton"))), 2)))
 
