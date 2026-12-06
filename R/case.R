@@ -65,7 +65,6 @@ case_summary <- function(verdicts) {
     chewton_paged = sum(verdicts$verdict == "Chewton paged"),
     beats_some = sum(comparable$beats_some),
     within_margin = sum(v == "Within margin"),
-    outside_margin = sum(v == "Outside margin"),
     median_gap_min = if (nrow(comparable)) median(abs(comparable$nearest_gap_min)) else NA_real_
   )
 }
@@ -76,11 +75,10 @@ headline <- function(summary, margin_min) {
   pct <- function(n) sprintf("%d of %d (%.0f%%)", n, summary$comparable, 100 * n / summary$comparable)
   sprintf(paste0(
     "Across %d incidents where Chewton was not paged: Chewton would have arrived ahead of at least one ",
-    "paged brigade in %s. Its estimated arrival was within %g min of at least one paged brigade's in %s, ",
-    "and more than %g min from every paged brigade's in %s. ",
+    "paged brigade in %s. Its estimated arrival was within %g min of at least one paged brigade's in %s. ",
     "Median gap to the closest paged brigade: %.1f min."),
-    summary$comparable, pct(summary$beats_some), margin_min, pct(summary$within_margin), margin_min,
-    pct(summary$outside_margin), summary$median_gap_min)
+    summary$comparable, pct(summary$beats_some), margin_min, pct(summary$within_margin),
+    summary$median_gap_min)
 }
 
 # Station-by-station table for one incident, scaled the same way as the verdicts.

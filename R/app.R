@@ -48,7 +48,6 @@ kpi_boxes <- function(s, margin) {
     box("Incidents compared", s$comparable, sprintf("%d where Chewton was not paged", s$comparable), "#343A40", "list-check"),
     box("Ahead of some", pct(s$beats_some), "beats at least one paged brigade", "#E69F00", "ranking-star", "#000000"),
     box("Within margin", pct(s$within_margin), sprintf("within %g min of at least one paged brigade", margin), verdict_colours[["Within margin"]], "stopwatch"),
-    box("Outside margin", pct(s$outside_margin), sprintf("more than %g min from every paged brigade", margin), verdict_colours[["Outside margin"]], "arrows-left-right", "#000000"),
     box("Median gap", if (is.na(s$median_gap_min)) "–" else sprintf("%.1f min", s$median_gap_min),
         "to the closest paged brigade", "#6C757D", "clock")
   )

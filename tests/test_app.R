@@ -18,7 +18,7 @@ defaults <- list(handicap = 0, margin = 2, speed = 1, complete_only = TRUE)
 
 shiny::testServer(app_server(data), {
   do.call(session$setInputs, defaults)
-  stopifnot(grepl("Across 2 incidents", output$headline), grepl("in 0 of 2 \\(0%\\)", output$headline), grepl("in 2 of 2 \\(100%\\)", output$headline),
+  stopifnot(grepl("Across 2 incidents", output$headline), grepl("in 0 of 2 \\(0%\\)", output$headline), grepl("in 1 of 2 \\(50%\\)", output$headline),
             grepl("1 incident excluded", output$headline))
   stopifnot(nrow(verdicts()) == 2, identical(unname(verdicts()$incident), c("d", "a")))
   session$setInputs(incident = "a")
