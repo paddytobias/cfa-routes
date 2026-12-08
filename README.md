@@ -1,6 +1,6 @@
 # CFA route comparison
 
-Would Chewton CFA have reached local incidents faster than the brigades that were actually paged? This Shiny app compares estimated road travel times from each station to each incident and shows where Chewton would have been first.
+Would a fire brigade (e.g. Chewton CFA) have reached local incidents faster than the brigades that were actually paged? This Shiny app compares estimated road travel times from each station to each incident and shows where the CFA brigade would have been first.
 
 **Live app: <https://paddytobias.shinyapps.io/cfa-routes/>**
 
@@ -12,30 +12,99 @@ Would Chewton CFA have reached local incidents faster than the brigades that wer
 
 The app lets you adjust:
 
-- extra turnout time for Chewton
+- extra turnout time for the home brigade
 - the margin that counts as "within X minutes" of the first brigade
 - a speed factor for all brigades, since Google's times are for ordinary cars
 
 It shows headline figures, a map of the routes, a sortable table of all incidents and a CSV download.
 
 > [!NOTE]
-> Times are Google's predicted car travel times for the same weekday and time next week. They exclude turnout and don't reflect lights and sirens. Incidents where only Chewton was paged aren't in the feed, so the data is not a random sample of the district. The app's About tab lists the full set of limitations.
+> Times are Google's predicted car travel times for the same weekday and time next week. They exclude turnout and don't reflect lights and sirens. Incidents where only the home brigade was paged aren't in the feed, so the data is not a random sample of the district. The app's About tab lists the full set of limitations.
 
-## Use for another brigade
+## Set up for a new home brigade
 
-The home brigade and its neighbours are set in `config/brigade.yml`, not in the app. The app has no brigade picker.
+The home brigade and its neighbours are set in `config/brigade.yml`, not in the app, which has no brigade picker. These steps take a fresh clone to a running app for any brigade. The examples use Harcourt as the home brigade.
 
-1. Add the home brigade and its neighbours to `config/stations.csv` if they aren't there (`station`, `code`, `address`; `lat`/`lng` are geocoded for you).
-2. Edit `config/brigade.yml`:
-   - `home`: the brigade whose turnout times are compared
-   - `neighbours`: the brigades it is compared against (each a `station` in `stations.csv`)
-   - `pager_codes` and `feed_searches`: which alerts on the PagerMon feed count as local
-   - optionally `database`, `turnout_area`, `zone_radius_km` and `grid_radius_km`
-3. Use a separate database for each home brigade (set `database`, or `CFA_DB`). Every station in a database is routed against every incident, so brigades sharing one would pay for each other's routes.
-4. Replace `data/turnout_area.geojson` with the home brigade's turnout area, or point `turnout_area` at a file that doesn't exist to leave it out.
-5. Run `extract_incidents.R`, then `fetch_grid.R`, as below.
+### 1. Install
 
-Set `CFA_CONFIG` to use a config file somewhere else. The config is checked on start-up: a home or neighbour that isn't in `stations.csv`, or a home that is also a neighbour, stops with a message naming it.
+You need R and a Google Maps Platform key. Then, from a clone of this repository:
+
+```sh
+Rscript -e 'renv::restore()'     # installs the packages pinned in renv.lock
+```
+
+`sf` and `terra` need the GDAL, GEOS and PROJ system libraries. On macOS use `brew install gdal`; on Ubuntu see the "Install system libraries" step in `.github/workflows/daily-update.yml`.
+
+Create a key at <https://console.cloud.google.com/>, enable the Routes, Geocoding and Elevation APIs on its project, and add it to `~/.Renviron` (`usethis::edit_r_environ()`), then restart R:
+
+```
+GOOGLE_MAPS_API_KEY=<your key>
+```
+
+Never paste the key into a script or commit it.
+
+### 2. List the stations
+
+`config/stations.csv` is the directory of stations that `config/brigade.yml` picks from. Add a row for the home brigade and for each neighbour that isn't there yet:
+
+| Column | What to put |
+| --- | --- |
+| `station` | The name used everywhere else, e.g. `Harcourt`. Must match the config exactly. |
+| `code` | The brigade's pager code, e.g. `CHARC` (can be blank). It marks which brigades were paged to an incident. |
+| `address` | An address Google can geocode, e.g. `Harcourt CFA, Harcourt VIC 3453`. |
+| `lat`, `lng` | Leave blank to have them geocoded on the first run. Set them if Google puts the pin in the wrong place. |
+
+After the first run, check the pins printed in the terminal. Correcting `lat`/`lng` in this file is picked up automatically on the next run.
+
+### 3. Edit `config/brigade.yml`
+
+```yaml
+home: Harcourt
+neighbours: [Castlemaine, Elphinstone, Taradale]
+pager_codes: [CHARC, CCMAI, CELPH, CTARA]
+feed_searches: [HARCOURT, CASTLEMAINE BRIGADE, ELPHINSTONE BRIGADE, TARADALE BRIGADE]
+database: data/harcourt.sqlite
+turnout_area: data/harcourt_turnout_area.geojson
+```
+
+| Key | Meaning |
+| --- | --- |
+| `home` | The brigade whose turnout times are compared. One `station` from `stations.csv`. |
+| `neighbours` | The brigades it is compared against, each a `station` from `stations.csv`. List the brigades that are actually paged near the home brigade: an incident can only be compared if every paged brigade is listed. |
+| `pager_codes` | An alert counts as local when one of these codes was turned out. Include the home brigade's and each neighbour's, in the long form (`CHARC`) and the short form (`HARC`) if the feed uses both. |
+| `feed_searches` | Text searched for on the PagerMon feed. One search per brigade name is usually enough. |
+| `database` | SQLite file for this brigade (default `data/cfa_routes.sqlite`). `CFA_DB` overrides it. |
+| `turnout_area` | GeoJSON outline of the home brigade's turnout area, drawn on the Turnout zones map. Optional: if the file doesn't exist, no outline is drawn. |
+| `zone_radius_km` | How far from the home station the Turnout zones map reaches (default 12). |
+| `grid_radius_km` | How far from the home station `fetch_grid.R` fetches travel times (default 25). Keep it at or above `zone_radius_km`. |
+
+Use a separate `database` for each home brigade. Every station in a database is routed against every incident, so brigades sharing one would pay for each other's routes. Set `CFA_CONFIG=path/to/other.yml` to keep a brigade's config outside `config/`.
+
+The config is checked every time a script or the app starts. A home or neighbour that isn't in `stations.csv`, a duplicate neighbour, or a home that is also a neighbour stops with a message naming the problem.
+
+> [!NOTE]
+> The PagerMon feed address is set in `base_url` at the top of `extract_incidents.R`, not in the config. It covers the Castlemaine area. A brigade elsewhere needs a feed that carries its own and its neighbours' alerts, and must change that address.
+
+### 4. Load data
+
+```sh
+Rscript extract_incidents.R   # fetch recent alerts, geocode and route the newest incidents
+Rscript run.R                 # route any remaining incidents (5 per run by default)
+Rscript fetch_grid.R          # pilot: 600 station/cell pairs for the Turnout zones map
+Rscript fetch_grid.R 20000    # the rest; re-running resumes
+```
+
+Google bills per route and per grid pair, so check the charge after the pilot. The feed only keeps about a month of alerts, so run `extract_incidents.R` regularly (the daily GitHub Actions workflow does this).
+
+### 5. Run and deploy
+
+```sh
+Rscript -e 'shiny::runApp()'
+```
+
+The title, labels, map legend, table and CSV filename all use the home brigade's name. To deploy to shinyapps.io, follow the setup notes at the top of `deploy.R`, then `source("deploy.R")`. It bundles `config/brigade.yml`, `config/stations.csv`, the database and the turnout area file. To run the daily workflow for a different brigade, commit your `config/brigade.yml` and database path, and add the repository secrets listed under Deployment.
+
+To add or remove a neighbour later, edit `neighbours` (and `stations.csv` for a new station), then re-run `fetch_grid.R` and `run.R`. Only the new station's routes and grid column are fetched.
 
 ## Run locally
 
@@ -62,7 +131,7 @@ Rscript run.R                 # route pending incidents and write results/route_
 The **Turnout zones** tab maps where the home brigade would arrive first, second or later across the district, using the speed factor, home turnout time and margin from the sidebar, plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within `grid_radius_km` (25 km by default) of the home station:
 
 ```sh
-Rscript fetch_grid.R         # pilot: 600 station/cell pairs, nearest Chewton first
+Rscript fetch_grid.R         # pilot: 600 station/cell pairs
 Rscript fetch_grid.R 20000   # the rest (about 12,000 pairs in all); re-running resumes
 ```
 
