@@ -133,6 +133,32 @@ shiny::testServer(app_server(c(data, list(cell_times = cells, turnout_area = ta)
 })
 stopifnot(!grepl("official_zones", as.character(app_ui())))                              # the upload is gone
 
+# any brigade can be home: Castlemaine here, so no Chewton text should appear anywhere
+other <- list(comparison = rbind(
+  mk("a", c(Castlemaine = 5, Harcourt = 8), "Harcourt", "2026-11-10 10:00:00"),
+  mk("d", c(Castlemaine = 15, Harcourt = 8), "Harcourt", "2026-11-14 10:00:00")),
+  stations = data.frame(station = c("Castlemaine", "Harcourt"), lat = c(-37.0, -37.1), lng = c(144.3, 144.2)),
+  points = data.frame(incident = c("a", "d"), lat = -37.05, lng = 144.25),
+  polylines = data.frame(event = character(), station = character(), polyline = character()))
+shiny::testServer(app_server(other, "Castlemaine", 10), {
+  do.call(session$setInputs, defaults)
+  stopifnot(grepl("where Castlemaine was not paged", output$headline), grepl("Castlemaine would have", output$headline),
+            !grepl("Chewton", output$headline), nrow(verdicts()) == 2)
+  stopifnot(grepl("Castlemaine first", output$kpis$html), !grepl("Chewton", output$kpis$html))
+  tab <- table_for_display(verdicts(), "Castlemaine")
+  stopifnot("Castlemaine ETA (min)" %in% names(tab), "Castlemaine first" %in% tab$Verdict, !any(grepl("Chewton", names(tab))))
+  dt <- incidents_datatable(verdicts(), "Castlemaine")$x
+  stopifnot("Castlemaine ETA (min)" %in% names(dt$data))
+  session$setInputs(incident = "a")
+  stopifnot(grepl("Castlemaine", output$detail))
+})
+ui_html <- as.character(app_ui("Castlemaine", 10))
+stopifnot(grepl("Castlemaine CFA: would we have been quicker?", ui_html, fixed = TRUE), !grepl("Chewton", ui_html), grepl("within 10 km of Castlemaine", ui_html))
+stopifnot(!grepl("Chewton", paste(limits_text("Castlemaine", 10), collapse = " ")))
+lm <- base_map(other$stations, "Castlemaine")$x$calls
+stopifnot(any(grepl("Castlemaine first", unlist(lm), fixed = TRUE)), !any(grepl("Chewton", unlist(lm))))
+stopifnot(grepl("Castlemaine ETA", incident_popup(incident_verdicts(other$comparison, "Castlemaine"), "Castlemaine")[1]))
+
 # the UI builds
 stopifnot(inherits(app_ui(), "shiny.tag.list") || inherits(app_ui(), "shiny.tag"))
 cat("app tests passed\n")

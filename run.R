@@ -1,4 +1,4 @@
-# Route stored incidents from each brigade, save the results to the database,
+# Route stored incidents from the home brigade and its neighbours (config/brigade.yml), save the results to the database,
 # and compare brigades from there.
 #
 # Setup: add  GOOGLE_MAPS_API_KEY=<your key>  to ~/.Renviron (usethis::edit_r_environ()),
@@ -7,20 +7,21 @@
 
 for (f in list.files("R", full.names = TRUE)) source(f)
 
-# Each incident costs one route request per station (one per station in config/stations.csv).
+# Each incident costs one route request per station (the home brigade and each neighbour).
 max_incidents <- 5
 # Set FALSE if the key isn't enabled for the Elevation API; elevation columns will be NA.
 with_elevation <- FALSE
 # Time is scaled by this factor: 0.9 = truck 10% slower than Google's passenger-car time.
 speed_factor <- 1
-home <- "Chewton"
+cfg <- read_brigade_config()
+home <- cfg$home
 
-con <- db_connect()
+con <- db_connect(config_database(cfg))
 
 client <- google_client(google_key())
 
 # 1. Sync stations from config. Coordinates are geocoded once and saved.
-db_upsert_stations(con, read.csv("config/stations.csv", stringsAsFactors = FALSE))
+db_upsert_stations(con, config_stations(cfg))
 
 # 2. Geocode and route only what hasn't been routed successfully yet (newest first).
 routed <- route_pending(con, client, max_incidents, home, speed_factor, with_elevation)

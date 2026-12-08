@@ -1,8 +1,9 @@
 # Pull recent local CFA alerts from the PagerMon site and add any new ones to
 # data/cfa_routes.sqlite (the site only keeps about a month, so run this
 # regularly, e.g. weekly: 0 7 * * 1 cd /path/to/cfa-routes && Rscript extract_incidents.R).
-# Chewton's own pager isn't on this feed, so "local" means a neighbouring brigade
-# (or Chewton, if it ever appears) was turned out.
+# The home brigade's own pager may not be on this feed, so "local" means a neighbouring brigade
+# (or the home brigade, if it appears) was turned out. Which brigades, pager codes and searches
+# are used comes from config/brigade.yml.
 #
 # New incidents are then geocoded, routed from each station and given road geometry for the
 # map, which needs GOOGLE_MAPS_API_KEY (see run.R); without it this step is skipped and
@@ -11,10 +12,11 @@
 for (f in list.files("R", full.names = TRUE)) source(f)
 
 base_url <- "https://eas.tehintartubes.net"
-local_codes <- c("CCHEW", "CCAMP", "CCMAI", "CHARC", "CELPH", "CTARA", "CFRYE",
-                 "CHEW", "CAMP", "CMAI", "HARC", "ELPH", "TARA", "FRYE")
-searches <- c("CASTLEMAINE BRIGADE", "HARCOURT", "CAMPBELLS CREEK", "ELPHINSTONE BRIGADE",
-              "TARADALE BRIGADE", "CHEWTON BRIGADE", "FRYERSTOWN BRIGADE")
+cfg <- read_brigade_config()
+stopifnot("Config needs `pager_codes` and `feed_searches` for extract_incidents.R." =
+            length(cfg$pager_codes) > 0 && length(cfg$feed_searches) > 0)
+local_codes <- cfg$pager_codes
+searches <- cfg$feed_searches
 
 # Trust this host's TLS certificate even when it is expired or invalid (its Let's Encrypt
 # certificate has lapsed before). This applies only to the PagerMon client: the feed is public
@@ -36,7 +38,7 @@ alerts <- parse_alerts(messages)
 local <- alerts[is_local(alerts, local_codes), ]
 local$address_guess <- vapply(local$location_text, incident_address, "")
 
-con <- db_connect()
+con <- db_connect(config_database(cfg))
 
 added <- db_add_incidents(con, local)
 total <- DBI::dbGetQuery(con, "SELECT COUNT(*) n, MIN(time) oldest FROM incidents")
@@ -46,10 +48,10 @@ message(sprintf("%d new incident(s); database now holds %d (oldest %s)",
 # Route anything not yet routed (newest first), then fetch geometry for the map. Each
 # incident costs one route request per station; max_incidents caps one run's spend.
 max_incidents <- 5
-home <- "Chewton"
+home <- cfg$home
 if (nzchar(Sys.getenv("GOOGLE_MAPS_API_KEY"))) {
   client <- google_client(google_key())
-  db_upsert_stations(con, read.csv("config/stations.csv", stringsAsFactors = FALSE))
+  db_upsert_stations(con, config_stations(cfg))
   routed <- route_pending(con, client, max_incidents, home, speed_factor = 1, with_elevation = FALSE)
   message(length(routed), " incident(s) routed")
   n <- backfill_polylines(con, client, home)
