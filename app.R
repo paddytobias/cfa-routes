@@ -1,12 +1,15 @@
 # Run with:  shiny::runApp()   (from this folder)
-# Reads data/cfa_routes.sqlite (or the file named in the CFA_DB environment variable).
+# Reads config/brigade.yml (or the file named in CFA_CONFIG) for the home brigade and its
+# neighbours, and the database it names (or the file named in the CFA_DB environment variable).
 
 for (f in list.files("R", full.names = TRUE)) source(f)
 
+cfg <- read_brigade_config()
+
 data <- local({
-  con <- db_connect(Sys.getenv("CFA_DB", "data/cfa_routes.sqlite"))
+  con <- db_connect(config_database(cfg))
   on.exit(DBI::dbDisconnect(con))
-  load_case_data(con)
+  load_case_data(con, cfg)
 })
 
-shiny::shinyApp(app_ui(), app_server(data))
+shiny::shinyApp(app_ui(cfg$home, cfg$zone_radius_km), app_server(data, cfg$home, cfg$zone_radius_km))
