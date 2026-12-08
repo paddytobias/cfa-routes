@@ -1,0 +1,45 @@
+# Which brigade this deployment is about. Everything the app compares is set here;
+# the Shiny UI has no brigade picker. To use the app for another brigade, copy this
+# file, change the values below, add any missing stations to config/stations.csv, and
+# use a separate database (see "Use for another brigade" in the README).
+# Point at another file with the CFA_CONFIG environment variable.
+
+# The "home" brigade: the one whose turnout times are compared. Must be a `station`
+# in config/stations.csv.
+home: Chewton
+
+# Neighbouring brigades it is compared against. Each must be a `station` in
+# config/stations.csv. Only these stations are routed, mapped and compared.
+neighbours:
+  - Castlemaine
+  - Campbells Creek
+  - Harcourt
+  - Elphinstone
+  - Taradale
+  - Fryerstown
+  - Guildford
+  - Metcalfe
+  - Sutton Grange
+  - Malmsbury
+  - Newstead
+  - Maldon
+
+# An alert counts as local when one of these pager codes was turned out. Include the
+# home brigade's and each neighbour's codes (extract_incidents.R).
+pager_codes: [CCHEW, CCAMP, CCMAI, CHARC, CELPH, CTARA, CFRYE, CHEW, CAMP, CMAI, HARC, ELPH, TARA, FRYE]
+
+# Text searched for on the PagerMon feed (extract_incidents.R).
+feed_searches:
+  - CASTLEMAINE BRIGADE
+  - HARCOURT
+  - CAMPBELLS CREEK
+  - ELPHINSTONE BRIGADE
+  - TARADALE BRIGADE
+  - CHEWTON BRIGADE
+  - FRYERSTOWN BRIGADE
+
+# Optional settings, shown with their defaults.
+database: data/cfa_routes.sqlite          # the CFA_DB environment variable overrides this
+turnout_area: data/turnout_area.geojson   # GeoJSON outline of the home brigade's turnout area; omit the file for none
+zone_radius_km: 12                        # how far from the home station the Turnout zones map reaches
+grid_radius_km: 25                        # how far from the home station fetch_grid.R fetches travel times

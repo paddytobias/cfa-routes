@@ -11,5 +11,6 @@ Imports:
     RSQLite,
     curl,
     jsonlite,
+    yaml,
     googlePolylines,
     rsconnect
