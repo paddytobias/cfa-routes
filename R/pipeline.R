@@ -40,7 +40,7 @@ route_pending <- function(con, client, max_incidents = 5L, home = "Chewton",
   events
 }
 
-# Fetch route geometry for stored routes that lack it (Chewton's and the paged
+# Fetch route geometry for stored routes that lack it (the home brigade's and the paged
 # brigades'), without touching their times or distances. One request per route.
 # A route Google can't fetch is skipped with a warning. Returns routes updated.
 backfill_polylines <- function(con, client, home = "Chewton", max_routes = 50L, max_attempts = 3L) {

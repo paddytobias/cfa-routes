@@ -21,13 +21,15 @@ app_name <- "cfa-routes"
 # removed once the deploy finishes.
 app_env_vars <- "CARTO_BASEMAP_URL"
 
-app_files <- c("app.R", ".Renviron", list.files("R", full.names = TRUE), "data/cfa_routes.sqlite",
-               "data/turnout_area.geojson")
+source("R/config.R")
+cfg <- read_brigade_config()
+db_file <- cfg$database   # the deployed app reads this path, so ignore CFA_DB here
+app_files <- c("app.R", ".Renviron", list.files("R", full.names = TRUE), "config/brigade.yml",
+               "config/stations.csv", db_file, if (file.exists(cfg$turnout_area)) cfg$turnout_area)   # the turnout area is optional
 
 stopifnot(
   "Run this from the project folder." = file.exists("app.R"),
-  "data/cfa_routes.sqlite not found; run run.R first." = file.exists("data/cfa_routes.sqlite"),
-  "data/turnout_area.geojson not found; the Turnout zones map needs it." = file.exists("data/turnout_area.geojson")
+  "The database named in config/brigade.yml not found; run run.R first." = file.exists(db_file)
 )
 if (!requireNamespace("rsconnect", quietly = TRUE)) stop("Install rsconnect first: install.packages('rsconnect')", call. = FALSE)
 
@@ -44,11 +46,11 @@ if (nrow(rsconnect::accounts()) == 0) {
 # Smoke-test that the data loads before uploading anything.
 local({
   for (f in list.files("R", full.names = TRUE)) source(f)
-  con <- db_connect()
+  con <- db_connect(db_file)
   on.exit(DBI::dbDisconnect(con))
-  d <- load_case_data(con)
+  d <- load_case_data(con, read_brigade_config())
   message("Data loads: ", nrow(d$comparison), " route rows, ", nrow(d$polylines), " with road geometry")
-  stopifnot("data/turnout_area.geojson didn't load as GeoJSON." = !is.null(d$turnout_area))
+  if (file.exists(cfg$turnout_area)) stopifnot("The turnout area file didn't load as GeoJSON." = !is.null(d$turnout_area))
 })
 
 env_values <- Sys.getenv(app_env_vars)
