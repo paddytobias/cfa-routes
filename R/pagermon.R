@@ -67,6 +67,13 @@ is_local <- function(alerts, codes) {
   }, logical(1))
 }
 
+# Alerts whose location text matches `pattern` (e.g. freeway incidents, which can't be geocoded
+# reliably) are left out of the analysis.
+is_excluded <- function(alerts, pattern) {
+  if (!nzchar(pattern)) return(rep(FALSE, nrow(alerts)))
+  grepl(pattern, alerts$location_text, perl = TRUE)
+}
+
 # Best-effort street address from an alert's free text (description + address +
 # cross streets, no delimiters). Prefers "<number> <street> <locality>", then
 # "CNR a/b <locality>", else the whole text. Review before trusting the geocode.

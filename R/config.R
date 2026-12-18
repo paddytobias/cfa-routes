@@ -5,7 +5,8 @@
 config_defaults <- list(
   database = "data/cfa_routes.sqlite", turnout_area = "data/turnout_area.geojson",
   zone_radius_km = 12, grid_radius_km = 25,
-  pager_codes = character(), feed_searches = character()
+  pager_codes = character(), feed_searches = character(),
+  exclude_locations = "\\b(FWY|FREEWAY)\\b"
 )
 
 # Read and check the config. `stations_path` is the directory of stations it picks from.

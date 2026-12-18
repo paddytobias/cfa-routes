@@ -77,6 +77,7 @@ turnout_area: data/harcourt_turnout_area.geojson
 | `turnout_area` | GeoJSON outline of the home brigade's turnout area, drawn on the Turnout zones map. Optional: if the file doesn't exist, no outline is drawn. |
 | `zone_radius_km` | How far from the home station the Turnout zones map reaches (default 12). |
 | `grid_radius_km` | How far from the home station `fetch_grid.R` fetches travel times (default 25). Keep it at or above `zone_radius_km`. |
+| `exclude_locations` | Regex; alerts whose location text matches are ignored. Defaults to freeway incidents (`\b(FWY\|FREEWAY)\b`), which Google can't place reliably. Use `""` to keep everything. |
 
 Use a separate `database` for each home brigade. Every station in a database is routed against every incident, so brigades sharing one would pay for each other's routes. Set `CFA_CONFIG=path/to/other.yml` to keep a brigade's config outside `config/`.
 

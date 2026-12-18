@@ -35,7 +35,7 @@ messages <- tryCatch(
 )
 
 alerts <- parse_alerts(messages)
-local <- alerts[is_local(alerts, local_codes), ]
+local <- alerts[is_local(alerts, local_codes) & !is_excluded(alerts, cfg$exclude_locations), ]
 local$address_guess <- vapply(local$location_text, incident_address, "")
 
 con <- db_connect(config_database(cfg))
