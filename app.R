@@ -12,4 +12,8 @@ data <- local({
   load_case_data(con, cfg)
 })
 
-shiny::shinyApp(app_ui(cfg$home, cfg$zone_radius_km), app_server(data, cfg$home, cfg$zone_radius_km))
+# Corrections are only offered locally: CFA_EDIT=1 and a Google key, neither of which is deployed.
+editor <- if (edit_enabled()) make_editor(cfg)
+if (is.null(editor) && identical(Sys.getenv("CFA_EDIT"), "1")) message("CFA_EDIT=1 but GOOGLE_MAPS_API_KEY is not set; location editing is off.")
+
+shiny::shinyApp(app_ui(cfg$home, cfg$zone_radius_km), app_server(data, cfg$home, cfg$zone_radius_km, editor))

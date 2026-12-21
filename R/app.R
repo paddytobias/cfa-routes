@@ -79,7 +79,8 @@ app_ui <- function(home = "Chewton", radius_km = zone_radius_km) {
         leaflet::leafletOutput("map", height = "65vh")
       ),
       bslib::card(bslib::card_header("Selected incident"),
-                  shiny::div(class = "table-responsive", shiny::tableOutput("detail")))
+                  shiny::div(class = "table-responsive", shiny::tableOutput("detail")),
+                  shiny::uiOutput("edit_button"))
     ),
     bslib::nav_panel(
       "Turnout zones", icon = shiny::icon("bullseye"), class = "bslib-page-dashboard",
@@ -139,13 +140,18 @@ incidents_datatable <- function(v, home = "Home") {
   ) |> DT::formatRound(c(eta_col(home), "Minutes ahead"), 1)
 }
 
-app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
+# `editor` is NULL on the deployed app. When the app runs locally in edit mode (see
+# edit_enabled()) it is list(geocode = function(address), save = function(event, lat, lng)),
+# where save() stores the correction, re-routes and returns the reloaded data.
+app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, editor = NULL) {
   force(data)
+  editable <- !is.null(editor)
   function(input, output, session) {
-    has_routes <- nrow(data$comparison) > 0
+    current <- shiny::reactiveVal(data)   # replaced after a correction; everything else follows it
+    has_routes <- shiny::reactive(nrow(current()$comparison) > 0)
 
     all_verdicts <- shiny::reactive({
-      incident_verdicts(data$comparison, home, input$speed, input$handicap, input$margin)
+      incident_verdicts(current()$comparison, home, input$speed, input$handicap, input$margin)
     })
     verdicts <- shiny::reactive({
       v <- all_verdicts()
@@ -153,7 +159,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
       v
     })
     selected_ok <- function() shiny::validate(
-      shiny::need(has_routes, "No routes stored yet. Run extract_incidents.R, then run.R."),
+      shiny::need(has_routes(), "No routes stored yet. Run extract_incidents.R, then run.R."),
       shiny::need(!is.null(verdicts()) && nrow(verdicts()) > 0, "No incidents match the current filters.")
     )
 
@@ -172,7 +178,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
     output$table <- DT::renderDT({ selected_ok(); incidents_datatable(verdicts(), home) })
     output$detail <- shiny::renderTable({
       selected_ok(); shiny::req(input$incident)
-      incident_detail(data$comparison, input$incident, home, input$speed, input$handicap)
+      incident_detail(current()$comparison, input$incident, home, input$speed, input$handicap)
     }, striped = TRUE, digits = 1, width = "100%")
 
     output$download <- shiny::downloadHandler(
@@ -182,7 +188,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
 
     output$map <- leaflet::renderLeaflet(base_map(data$stations, home))
     shiny::observe({
-      add_incident_markers(leaflet::leafletProxy("map"), verdicts(), data$points, home)
+      add_incident_markers(leaflet::leafletProxy("map"), verdicts(), current()$points, home, editable)
     })
 
     zone_times <- data$cell_times %||% data.frame(duration_s = numeric())
@@ -205,7 +211,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
         if (is.null(data$turnout_area)) "" else paste(" Dashed outline:", data$turnout_area$caption)))
     })
     output$zone_map <- leaflet::renderLeaflet({
-      m <- zone_map(data$stations, home, data$turnout_area, data$incidents)
+      m <- zone_map(data$stations, home, data$turnout_area, shiny::isolate(current()$incidents), editable)
       if (has_zones) leaflet::fitBounds(m, min(zone_tiles$lng1), min(zone_tiles$lat1), max(zone_tiles$lng2), max(zone_tiles$lat2)) else m
     })
     shiny::updateCheckboxGroupInput(session, "excluded", choices = setdiff(data$stations$station, home))
@@ -218,10 +224,17 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
       add_zone_cells(leaflet::leafletProxy("zone_map"), zones(), zone_tiles, input$outline_contested, home)
     })
 
+    # The zones map is drawn once; this keeps its incident points up to date after a correction.
+    shiny::observe({
+      shiny::req(zone_map_ready())
+      add_zone_incidents(leaflet::leafletProxy("zone_map"), current()$incidents, editable)
+    })
+
     # The sidebar's incident picker also rings that incident on the zones map.
     shiny::observe({
       shiny::req(zone_map_ready(), input$incident)
-      highlight_incident(leaflet::leafletProxy("zone_map"), data$incidents[data$incidents$incident %in% input$incident, ])
+      inc <- current()$incidents
+      highlight_incident(leaflet::leafletProxy("zone_map"), inc[inc$incident %in% input$incident, ], editable)
     })
 
     # keep the picker in step with the filtered list, and let a marker click choose
@@ -239,9 +252,87 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km) {
 
     shiny::observe({
       shiny::req(input$incident)
-      point <- as.list(data$points[data$points$incident == input$incident, c("lat", "lng")])
-      paths <- route_paths(input$incident, data$comparison, data$stations, point, data$polylines, home)
+      d <- current()
+      point <- as.list(d$points[d$points$incident == input$incident, c("lat", "lng")])
+      paths <- route_paths(input$incident, d$comparison, data$stations, point, d$polylines, home)
       add_routes(leaflet::leafletProxy("map"), paths)
+    })
+
+    # ---- Correcting an incident's location (local edit mode only) ----
+    output$edit_button <- shiny::renderUI({
+      if (editable) shiny::actionButton("edit_selected", "Edit location", icon = shiny::icon("location-dot"), class = "btn-outline-primary btn-sm")
+    })
+    editing <- shiny::reactiveVal(NULL)    # the incident being corrected
+    new_point <- shiny::reactiveVal(NULL)  # list(lat, lng) chosen in the editor
+
+    open_editor <- function(id) {
+      inc <- current()$incidents
+      inc <- inc[inc$incident %in% id, ]
+      if (!editable || nrow(inc) != 1) return()
+      editing(inc); new_point(NULL)
+      shiny::showModal(shiny::modalDialog(
+        title = "Correct the incident location", size = "l", easyClose = FALSE,
+        shiny::p(shiny::strong(format(inc$event_time, "%a %d %b %H:%M")), inc$incident_address),
+        shiny::fluidRow(
+          shiny::column(9, shiny::textInput("edit_search", NULL, placeholder = "Search an address or place", width = "100%")),
+          shiny::column(3, shiny::actionButton("edit_find", "Find", class = "btn-outline-primary w-100"))),
+        shiny::p(class = "kpi-note", "Search, or click the map to place the incident. Orange is where it is now, red is the new spot."),
+        leaflet::leafletOutput("edit_map", height = "45vh"),
+        shiny::uiOutput("edit_status"),
+        footer = shiny::tagList(shiny::modalButton("Cancel"),
+                                shiny::actionButton("edit_save", "Save and re-route", class = "btn-primary"))
+      ))
+    }
+    shiny::observeEvent(input$edit_incident, open_editor(input$edit_incident))
+    shiny::observeEvent(input$edit_selected, open_editor(input$incident))
+
+    output$edit_map <- leaflet::renderLeaflet({
+      inc <- shiny::req(editing())
+      leaflet::leaflet() |> add_basemap() |>
+        leaflet::setView(inc$lng, inc$lat, 13) |>
+        leaflet::addCircleMarkers(lng = inc$lng, lat = inc$lat, radius = 8, color = "#FFFFFF", weight = 2,
+                                  fillColor = "#E69F00", fillOpacity = 1, label = "Current")
+    })
+    set_point <- function(lat, lng) {
+      new_point(list(lat = lat, lng = lng))
+      leaflet::leafletProxy("edit_map") |> leaflet::clearGroup("new") |>
+        leaflet::addCircleMarkers(lng = lng, lat = lat, radius = 8, color = "#FFFFFF", weight = 2,
+                                  fillColor = "#D55E00", fillOpacity = 1, group = "new", label = "New")
+    }
+    shiny::observeEvent(input$edit_map_click, {
+      click <- input$edit_map_click
+      set_point(click$lat, click$lng)
+    })
+    shiny::observeEvent(input$edit_find, {
+      shiny::req(editable, nzchar(trimws(input$edit_search)))
+      found <- tryCatch(editor$geocode(paste0(trimws(input$edit_search), ", VIC, Australia")), error = function(e) NULL)
+      if (is.null(found)) return(shiny::showNotification("Couldn't find that place.", type = "warning"))
+      set_point(found$lat, found$lng)
+      leaflet::leafletProxy("edit_map") |> leaflet::setView(found$lng, found$lat, 15)
+    })
+    output$edit_status <- shiny::renderUI({
+      pt <- new_point(); inc <- editing()
+      if (is.null(pt) || is.null(inc)) return(shiny::p(class = "kpi-note", "No new location chosen yet."))
+      problem <- correction_problem(pt$lat, pt$lng, data$stations)
+      moved <- haversine_m(inc$lat, inc$lng, pt$lat, pt$lng)
+      shiny::p(class = if (is.null(problem)) "kpi-note" else "text-danger",
+               problem %||% sprintf("New location is %s from the current one (%.5f, %.5f).",
+                                    if (is.na(moved)) "not comparable" else if (moved >= 1000) sprintf("%.1f km", moved / 1000) else sprintf("%.0f m", moved),
+                                    pt$lat, pt$lng))
+    })
+    shiny::observeEvent(input$edit_save, {
+      pt <- new_point(); inc <- editing()
+      shiny::req(editable, inc)
+      problem <- correction_problem(pt$lat, pt$lng, data$stations)
+      if (!is.null(problem)) return(shiny::showNotification(problem, type = "warning"))
+      reloaded <- tryCatch(
+        shiny::withProgress(message = "Re-routing from every station", value = 0.5,
+                            editor$save(inc$incident, pt$lat, pt$lng)),
+        error = function(e) { shiny::showNotification(paste("Couldn't save:", conditionMessage(e)), type = "error", duration = NULL); NULL })
+      if (is.null(reloaded)) return()
+      current(reloaded)
+      shiny::removeModal()
+      shiny::showNotification("Location saved and routes updated. Commit config/corrections.csv and the database to keep it.", type = "message")
     })
   }
 }

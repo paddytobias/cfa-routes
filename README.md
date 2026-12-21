@@ -77,7 +77,7 @@ turnout_area: data/harcourt_turnout_area.geojson
 | `turnout_area` | GeoJSON outline of the home brigade's turnout area, drawn on the Turnout zones map. Optional: if the file doesn't exist, no outline is drawn. |
 | `zone_radius_km` | How far from the home station the Turnout zones map reaches (default 12). |
 | `grid_radius_km` | How far from the home station `fetch_grid.R` fetches travel times (default 25). Keep it at or above `zone_radius_km`. |
-| `exclude_locations` | Regex; alerts whose location text matches are ignored. Defaults to freeway incidents (`\b(FWY\|FREEWAY)\b`), which Google can't place reliably. Use `""` to keep everything. |
+| `exclude_locations` | Regex; alerts whose location text matches are ignored. Empty by default, which keeps everything. Set it to `\b(FWY\|FREEWAY)\b` to ignore freeway incidents, which Google often can't place; otherwise fix their pins with the local edit mode. |
 
 Use a separate `database` for each home brigade. Every station in a database is routed against every incident, so brigades sharing one would pay for each other's routes. Set `CFA_CONFIG=path/to/other.yml` to keep a brigade's config outside `config/`.
 
@@ -126,6 +126,16 @@ Add `GOOGLE_MAPS_API_KEY=<your key>` to `~/.Renviron`, with the Routes, Geocodin
 Rscript extract_incidents.R   # fetch, geocode and route new incidents
 Rscript run.R                 # route pending incidents and write results/route_comparison.csv
 ```
+
+### Correct an incident's location
+
+Google sometimes puts an incident in the wrong place. To fix one, run the app locally with editing on (it needs the Google key from the step above):
+
+```sh
+CFA_EDIT=1 Rscript -e 'shiny::runApp()'
+```
+
+Each incident popup (and the Selected incident card) then has an **Edit location** link. Search for an address or click the map to place the incident, then **Save and re-route**: the app re-routes it from every station, about 13 Routes API requests. The correction is saved to `config/corrections.csv` and the database. Commit both and redeploy to publish it; the daily update re-applies `config/corrections.csv`, so a correction survives a rebuilt database. Editing is never available on the deployed app, which has neither `CFA_EDIT` nor the Google key.
 
 ### Turnout zones
 
@@ -176,6 +186,7 @@ The workflow needs these repository secrets: `GOOGLE_MAPS_API_KEY`, `CARTO_BASEM
 | `fetch_grid.R` | Fetch station-to-grid travel times for the turnout zones map |
 | `config/brigade.yml` | Home brigade, neighbours, pager codes and feed searches |
 | `config/stations.csv` | Directory of stations, their addresses and pager codes |
+| `config/corrections.csv` | Human corrections to incident locations, made in the app's local edit mode |
 | `data/cfa_routes.sqlite` | Stored incidents, routes and geometry |
 | `data/turnout_area.geojson` | The home brigade's primary turnout area, outlined on the Turnout zones map |
 | `tests/` | Offline tests |

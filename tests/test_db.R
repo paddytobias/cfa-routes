@@ -164,3 +164,27 @@ old <- tempfile(fileext = ".sqlite"); oc <- DBI::dbConnect(RSQLite::SQLite(), ol
 DBI::dbExecute(oc, "CREATE TABLE routes (event TEXT, station TEXT, error TEXT, fetched_at INTEGER)"); DBI::dbDisconnect(oc)
 oc <- db_connect(old); stopifnot("polyline" %in% DBI::dbListFields(oc, "routes")); DBI::dbDisconnect(oc)
 cat("polyline tests passed\n")
+
+# ---- corrections: CSV round-trip, validation, applying clears the incident's routes
+cpath <- tempfile(fileext = ".csv")
+stopifnot(nrow(read_corrections(cpath)) == 0)
+write_correction(cpath, "F1", -37.0, 144.3); write_correction(cpath, "F2", -37.1, 144.2); write_correction(cpath, "F1", -36.99, 144.31)
+corr <- read_corrections(cpath)
+stopifnot(identical(corr$event, c("F1", "F2")), corr$lat[1] == -36.99)                 # replaced, not duplicated
+cst <- data.frame(lat = c(-37.1, -37.0), lng = c(144.2, 144.3))
+stopifnot(is.null(correction_problem(-37.05, 144.25, cst)), !is.null(correction_problem(-36.0, 144.25, cst)),
+          !is.null(correction_problem(NULL, NULL, cst)), !is.null(correction_problem(NA_real_, 144, cst)))
+db_upsert_stations(con, st[1:2, ])
+db_set_coords(con, "incidents", "event", data.frame(event = c("F1", "F2"), lat = -37.5, lng = 144.5))
+DBI::dbExecute(con, "INSERT OR IGNORE INTO routes (event, station, fetched_at) VALUES ('F1', 'Chewton', 0)")
+DBI::dbExecute(con, "INSERT INTO failures VALUES ('route', 'F1|Castlemaine', 3), ('route', 'F10|Castlemaine', 3)")
+stopifnot(DBI::dbGetQuery(con, "SELECT COUNT(*) n FROM routes WHERE event = 'F1'")$n > 0)
+stopifnot(identical(apply_corrections(con, corr), c("F1", "F2")))
+moved <- DBI::dbGetQuery(con, "SELECT lat FROM incidents ORDER BY event")$lat
+stopifnot(identical(moved, c(-36.99, -37.1)),
+          DBI::dbGetQuery(con, "SELECT COUNT(*) n FROM routes WHERE event = 'F1'")$n == 0,
+          identical(DBI::dbGetQuery(con, "SELECT key FROM failures")$key, "F10|Castlemaine"))   # only F1's failures cleared
+stopifnot(length(apply_corrections(con, corr)) == 0)                                          # already applied: nothing to do
+stopifnot(length(apply_corrections(con, data.frame(event = "nope", lat = -37, lng = 144))) == 0)
+unlink(cpath)
+message("corrections tests passed")

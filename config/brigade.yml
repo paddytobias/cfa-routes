@@ -43,4 +43,4 @@ database: data/cfa_routes.sqlite          # the CFA_DB environment variable over
 turnout_area: data/turnout_area.geojson   # GeoJSON outline of the home brigade's turnout area; omit the file for none
 zone_radius_km: 12                        # how far from the home station the Turnout zones map reaches
 grid_radius_km: 25                        # how far from the home station fetch_grid.R fetches travel times
-exclude_locations: '\b(FWY|FREEWAY)\b'  # alerts whose location matches this regex are ignored (freeway incidents can't be geocoded reliably); "" keeps everything
+exclude_locations: ""                     # alerts whose location matches this regex are ignored, e.g. '\b(FWY|FREEWAY)\b' for freeway incidents; "" keeps everything

@@ -42,6 +42,8 @@ con <- db_connect(config_database(cfg))
 
 added <- db_add_incidents(con, local)
 total <- DBI::dbGetQuery(con, "SELECT COUNT(*) n, MIN(time) oldest FROM incidents")
+moved <- apply_corrections(con, read_corrections())
+if (length(moved)) message(length(moved), " incident(s) moved to their corrected location")
 message(sprintf("%d new incident(s); database now holds %d (oldest %s)",
                 added, total$n, format(from_epoch(total$oldest), "%Y-%m-%d")))
 

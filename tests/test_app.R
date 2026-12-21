@@ -162,3 +162,34 @@ stopifnot(grepl("Castlemaine ETA", incident_popup(incident_verdicts(other$compar
 # the UI builds
 stopifnot(inherits(app_ui(), "shiny.tag.list") || inherits(app_ui(), "shiny.tag"))
 cat("app tests passed\n")
+
+# ---- location editing: only offered with an editor; saving swaps in the reloaded data
+stopifnot(!grepl("Edit location", incident_popup(incident_verdicts(comparison, "Chewton"), "Chewton")[1]),
+          grepl("edit_incident", incident_popup(incident_verdicts(comparison, "Chewton"), "Chewton", editable = TRUE)[1], fixed = TRUE))
+saved <- NULL
+editor <- list(
+  geocode = function(address) list(lat = -37.04, lng = 144.26),
+  save = function(event, lat, lng) {
+    saved <<- list(event = event, lat = lat, lng = lng)
+    moved <- data; moved$points$lat[moved$points$incident == event] <- lat; moved$points$lng[moved$points$incident == event] <- lng
+    moved
+  })
+inc_df <- data.frame(incident = c("a", "d", "x"), lat = -37.05, lng = 144.25, event_time = as.POSIXct("2026-11-10 10:00:00", tz = tzm),
+                     incident_address = "ADDR", paged = "Castlemaine")
+shiny::testServer(app_server(c(data, list(incidents = inc_df)), editor = editor), {
+  do.call(session$setInputs, defaults)
+  session$setInputs(incident = "a", edit_incident = "a")
+  session$setInputs(edit_save = 1)                                         # nothing chosen yet: refused
+  stopifnot(is.null(saved))
+  session$setInputs(edit_map_click = list(lat = -30, lng = 144.25), edit_save = 2)   # far from every station: refused
+  stopifnot(is.null(saved))
+  session$setInputs(edit_map_click = list(lat = -37.02, lng = 144.27), edit_save = 3)
+  stopifnot(identical(saved, list(event = "a", lat = -37.02, lng = 144.27)),
+            current()$points$lat[current()$points$incident == "a"] == -37.02)
+})
+shiny::testServer(app_server(c(data, list(incidents = inc_df))), {              # deployed app: no editor, so edits are ignored
+  do.call(session$setInputs, defaults)
+  session$setInputs(incident = "a", edit_incident = "a", edit_map_click = list(lat = -37.02, lng = 144.27), edit_save = 1)
+  stopifnot(identical(current()$points, data$points))
+})
+message("editor tests passed")

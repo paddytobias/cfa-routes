@@ -23,6 +23,8 @@ client <- google_client(google_key())
 # 1. Sync stations from config. Coordinates are geocoded once and saved.
 db_upsert_stations(con, config_stations(cfg))
 
+apply_corrections(con, read_corrections())   # human-corrected locations (config/corrections.csv)
+
 # 2. Geocode and route only what hasn't been routed successfully yet (newest first).
 routed <- route_pending(con, client, max_incidents, home, speed_factor, with_elevation)
 message(length(routed), " incident(s) routed")
