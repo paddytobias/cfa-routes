@@ -12,11 +12,11 @@ mk <- function(incident, etas, paged, n_paged = length(paged), t = "2026-11-21 1
 v1 <- function(comp, ...) incident_verdicts(comp, ...)$verdict
 
 # verdicts, one by one (Chewton is never paged here: its pager isn't on the feed)
-stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Chewton first")
+stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Home first")
 stopifnot(v1(mk("b", c(Chewton = 9, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Within margin")   # 1 min behind
 stopifnot(v1(mk("c", c(Chewton = 11, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Ahead of some paged")
 stopifnot(v1(mk("d", c(Chewton = 15, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Slower than all paged")
-stopifnot(v1(mk("e", c(Chewton = 5, Castlemaine = 8), "Chewton")) == "Chewton paged")
+stopifnot(v1(mk("e", c(Chewton = 5, Castlemaine = 8), "Chewton")) == "Home paged")
 stopifnot(v1(mk("f", c(Chewton = 5, Castlemaine = 8), character(), n_paged = 0L)) == "No comparison")
 stopifnot(v1(mk("g", c(Castlemaine = 8), "Castlemaine")) == "No comparison")                       # Chewton never routed
 stopifnot(v1(mk("h", c(Chewton = NA, Castlemaine = 8), "Castlemaine")) == "No comparison")          # Chewton route failed
@@ -26,15 +26,15 @@ b <- mk("b", c(Chewton = 9, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "H
 stopifnot(v1(b, margin_min = 0.5) == "Ahead of some paged")
 stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine"), handicap_min = 4) == "Within margin")   # 9 vs 8
 stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine"), handicap_min = 4, margin_min = 0) == "Slower than all paged")
-r <- incident_verdicts(b, speed_factor = 0.5); stopifnot(r$chewton_eta == 18, r$first_paged_eta == 16)
+r <- incident_verdicts(b, speed_factor = 0.5); stopifnot(r$home_eta == 18, r$first_paged_eta == 16)
 
 # fields
 a <- incident_verdicts(mk("a", c(Chewton = 5, Castlemaine = 8, Harcourt = 12, Taradale = 3), c("Castlemaine", "Harcourt")))
-stopifnot(a$minutes_ahead == 3, a$first_paged == "Castlemaine", a$chewton_rank == 1, a$beats_some,
+stopifnot(a$minutes_ahead == 3, a$first_paged == "Castlemaine", a$home_rank == 1, a$beats_some,
           a$n_compared == 2, a$complete, a$paged_etas == "Castlemaine 8.0, Harcourt 12.0")    # unpaged Taradale ignored
 inc <- incident_verdicts(mk("i", c(Chewton = 5, Castlemaine = 8), c("Castlemaine", "Malmsbury"), n_paged = 2L))
 stopifnot(!inc$complete, inc$n_compared == 1)                      # a paged brigade we couldn't route
-stopifnot(incident_verdicts(mk("d", c(Chewton = 15, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt")))$chewton_rank == 3)
+stopifnot(incident_verdicts(mk("d", c(Chewton = 15, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt")))$home_rank == 3)
 stopifnot(is.null(incident_verdicts(mk("a", c(Chewton = 5), "x")[0, ])))
 
 # several incidents: newest first, summary and headline
@@ -45,7 +45,7 @@ comp <- rbind(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine", t = "2026-
 vs <- incident_verdicts(comp)
 stopifnot(identical(vs$incident, c("e", "d", "c", "a")))
 s <- case_summary(vs)
-stopifnot(s$incidents == 4, s$comparable == 3, s$chewton_paged == 1, s$first == 1, s$beats_some == 2, s$slower == 1,
+stopifnot(s$incidents == 4, s$comparable == 3, s$home_paged == 1, s$first == 1, s$beats_some == 2, s$slower == 1,
           s$within_margin == 0, s$median_minutes_ahead == -3)    # (3, -3, -7) -> -3
 h <- headline(s, 2)
 stopifnot(grepl("1 of 3 \\(33%\\)", h), grepl("slower than every paged brigade in 1 of 3", h), grepl("-3.0 min", h))
@@ -53,7 +53,7 @@ stopifnot(grepl("No incidents", headline(case_summary(incident_verdicts(mk("e", 
 
 # detail table
 d <- incident_detail(comp, "c", handicap_min = 1)
-stopifnot(identical(d$Station, c("Castlemaine", "Chewton", "Harcourt")), d$`ETA (min)`[2] == 12, d$Paged[2] == "No")
+stopifnot(identical(d$Brigade, c("Castlemaine", "Chewton", "Harcourt")), d$`ETA (min)`[2] == 12, d$Paged[2] == "No")
 
 # route paths: stored geometry vs straight-line fallback
 stations <- data.frame(station = c("Chewton", "Castlemaine"), lat = c(-37.1, -37.0), lng = c(144.2, 144.3))
@@ -61,7 +61,7 @@ pt <- list(lat = -37.05, lng = 144.25)
 poly <- googlePolylines::encode(data.frame(lat = c(-37.1, -37.07, -37.05), lon = c(144.2, 144.22, 144.25)))
 pl <- data.frame(event = "c", station = "Chewton", polyline = poly)
 paths <- route_paths("c", comp, stations, pt, pl)
-stopifnot(length(paths) == 3, !paths[[1]]$straight, nrow(paths[[1]]$points) == 3, paths[[1]]$role == "chewton",
+stopifnot(length(paths) == 3, !paths[[1]]$straight, nrow(paths[[1]]$points) == 3, paths[[1]]$role == "home",
           paths[[2]]$straight, paths[[2]]$station == "Castlemaine", nrow(paths[[2]]$points) == 2)
 
 # map builders return widgets without needing a browser

@@ -215,7 +215,7 @@ db_read_polylines <- function(con) {
   DBI::dbGetQuery(con, "SELECT event, station, polyline FROM routes WHERE polyline IS NOT NULL AND error IS NULL")
 }
 
-# Stored routes with no geometry yet that matter to the case: Chewton's, and
+# Stored routes with no geometry yet that matter to the case: the home brigade's, and
 # those of the brigades actually paged.
 db_pairs_without_polyline <- function(con, home = "Chewton") {
   DBI::dbGetQuery(con, "

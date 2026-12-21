@@ -74,6 +74,9 @@ stopifnot(nrow(parse_alerts(dups)) == 1)
 al <- parse_alerts(list(msg("@@ALERT CMAI1 STRUC1 RAIL SHED FIRE KENNEDY ST CASTLEMAINE SVC 8135 E6 (522945) F CCAMP CCMAI F261121940"),
                         msg("@@ALERT LOCK1 STRUC1 FURNACE 25 HILDA DR RAVENSWOOD SVC 8135 E6 (522945) F CLOCK F261107597")))
 stopifnot(identical(is_local(al, "CCMAI"), c(TRUE, FALSE)) || identical(is_local(al[order(al$event), ], "CCMAI"), c(TRUE, FALSE)))
+# freeway alerts are excluded; highway cross streets and empty pattern are not
+fw <- data.frame(location_text = c("CAR SMOKING CALDER FWY HARCOURT", "BATTERY FIRE 53 RED GUM VALLEY RD RAVENSWOOD SOUTH /CALDER HWY", "FIRE CALDER FREEWAY TARADALE"))
+stopifnot(identical(is_excluded(fw, "\\b(FWY|FREEWAY)\\b"), c(TRUE, FALSE, TRUE)), !any(is_excluded(fw, "")))
 # address extraction
 stopifnot(incident_address("INDOOR FURNACE FIRE 25 HILDA DR RAVENSWOOD /BEILHARZ RD") == "25 HILDA DR RAVENSWOOD, VIC, Australia",
           incident_address("FIRE IN SHRUBS CNR BULKELEYS RD/MALDON RD MCKENZIE HILL") == "CNR BULKELEYS RD/MALDON RD MCKENZIE HILL, VIC, Australia")

@@ -19,13 +19,14 @@ geocode_missing <- function(con, client, table, key, rows, max_attempts = 3L) {
 }
 
 # Route the incident/station pairs that have no good route yet, for the newest
-# `max_incidents` incidents. Returns the events routed.
+# `max_incidents` incidents (or just those named in `only`). Returns the events routed.
 route_pending <- function(con, client, max_incidents = 5L, home = "Chewton",
-                          speed_factor = 1, with_elevation = TRUE, max_attempts = 3L) {
+                          speed_factor = 1, with_elevation = TRUE, max_attempts = 3L, only = NULL) {
   stations <- geocode_missing(con, client, "stations", "station", db_read_stations(con), max_attempts)
   geocode_missing(con, client, "incidents", "incident", db_read_incidents(con), max_attempts)
   pairs <- db_missing_pairs(con)
   pairs <- pairs[!pair_key(pairs$event, pairs$station) %in% db_exhausted(con, "route", max_attempts), ]
+  if (!is.null(only)) pairs <- pairs[pairs$event %in% only, ]
   events <- head(unique(pairs$event), max_incidents)
   pairs <- pairs[pairs$event %in% events, ]
   if (nrow(pairs) == 0) return(character())
@@ -40,7 +41,7 @@ route_pending <- function(con, client, max_incidents = 5L, home = "Chewton",
   events
 }
 
-# Fetch route geometry for stored routes that lack it (Chewton's and the paged
+# Fetch route geometry for stored routes that lack it (the home brigade's and the paged
 # brigades'), without touching their times or distances. One request per route.
 # A route Google can't fetch is skipped with a warning. Returns routes updated.
 backfill_polylines <- function(con, client, home = "Chewton", max_routes = 50L, max_attempts = 3L) {

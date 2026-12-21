@@ -19,8 +19,9 @@ stations <- setdiff(args, "--no-fetch")
 if (length(stations) == 0) stop("Name at least one station, e.g. Rscript refresh_stations.R Maldon", call. = FALSE)
 
 client <- if (fetch) google_client(google_key())   # fail before clearing anything if the key is missing
-con <- db_connect()
-db_upsert_stations(con, read.csv("config/stations.csv", stringsAsFactors = FALSE))
+cfg <- read_brigade_config()
+con <- db_connect(config_database(cfg))
+db_upsert_stations(con, config_stations(cfg))
 
 current <- db_read_stations(con)
 print(current[current$station %in% stations, c("station", "lat", "lng")], row.names = FALSE)   # check the pins
