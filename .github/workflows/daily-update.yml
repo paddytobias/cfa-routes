@@ -50,17 +50,30 @@ jobs:
       - name: Commit updated database
         id: commit
         run: |
-          if git diff --quiet -- data/cfa_routes.sqlite; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          changed=false
+          for attempt in 1 2 3; do
+            if git diff --quiet -- data/cfa_routes.sqlite; then break; fi
             git add data/cfa_routes.sqlite
             git commit -m "Daily data update"
-            git pull --rebase origin main
-            git push
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git fetch origin main
+            if git rebase origin/main && git push origin HEAD:main; then
+              changed=true
+              break
+            fi
+            # main's database changed while this run was going. A SQLite file can't be
+            # merged, so drop this commit and redo the update on top of main (it only
+            # adds incidents that aren't stored yet).
+            git rebase --abort || true
+            git reset --hard origin/main
+            Rscript extract_incidents.R
+          done
+          if ! git diff --quiet -- data/cfa_routes.sqlite; then   # a redo that never got pushed
+            echo "::error::Could not push the updated database to main"
+            exit 1
           fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to shinyapps.io
         if: steps.commit.outputs.changed == 'true' || inputs.force_deploy
