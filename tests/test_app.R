@@ -166,9 +166,17 @@ cat("app tests passed\n")
 # ---- location editing: only offered with an editor; saving swaps in the reloaded data
 stopifnot(!grepl("Edit location", incident_popup(incident_verdicts(comparison, "Chewton"), "Chewton")[1]),
           grepl("edit_incident", incident_popup(incident_verdicts(comparison, "Chewton"), "Chewton", editable = TRUE)[1], fixed = TRUE))
-saved <- NULL
+saved <- NULL; added <- NULL
 editor <- list(
   geocode = function(address) list(lat = -37.04, lng = 144.26),
+  add_alert = function(message, time) {
+    added <<- list(message = message, time = time)
+    more <- data
+    more$comparison <- rbind(comparison, mk("n", c(Chewton = 5, Castlemaine = 8), "Castlemaine", "2026-11-12 10:00:00"))
+    more$incidents <- rbind(inc_df, transform(inc_df[1, ], incident = "n"))
+    more$points <- rbind(data$points, data.frame(incident = "n", lat = -37.05, lng = 144.25))
+    more
+  },
   save = function(event, lat, lng) {
     saved <<- list(event = event, lat = lat, lng = lng)
     moved <- data; moved$points$lat[moved$points$incident == event] <- lat; moved$points$lng[moved$points$incident == event] <- lng
@@ -186,10 +194,19 @@ shiny::testServer(app_server(c(data, list(incidents = inc_df)), editor = editor)
   session$setInputs(edit_map_click = list(lat = -37.02, lng = 144.27), edit_save = 3)
   stopifnot(identical(saved, list(event = "a", lat = -37.02, lng = 144.27)),
             current()$points$lat[current()$points$incident == "a"] == -37.02)
+  # adding a missed pager message: a bad time is refused; a good one reaches the editor
+  session$setInputs(add_message = "@@ALERT x", add_date = as.Date("2026-11-10"), add_time = "25:99", add_save = 1)
+  stopifnot(is.null(added))
+  session$setInputs(add_time = "14:35", add_save = 2)
+  stopifnot(identical(added$message, "@@ALERT x"), added$time == as.POSIXct("2026-11-10 14:35:00", tz = tzm))
+  session$setInputs(complete_only = FALSE)
+  stopifnot("n" %in% verdicts()$incident)
 })
 shiny::testServer(app_server(c(data, list(incidents = inc_df))), {              # deployed app: no editor, so edits are ignored
   do.call(session$setInputs, defaults)
   session$setInputs(incident = "a", edit_incident = "a", edit_map_click = list(lat = -37.02, lng = 144.27), edit_save = 1)
+  stopifnot(identical(current()$points, data$points))
+  session$setInputs(add_message = "@@ALERT x", add_date = as.Date("2026-11-10"), add_time = "14:35", add_save = 1)
   stopifnot(identical(current()$points, data$points))
 })
 message("editor tests passed")

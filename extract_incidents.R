@@ -41,6 +41,8 @@ local$address_guess <- vapply(local$location_text, incident_address, "")
 con <- db_connect(config_database(cfg))
 
 added <- db_add_incidents(con, local)
+manual <- apply_manual_alerts(con)   # messages added by hand (config/manual_alerts.csv)
+if (manual) message(manual, " hand-added incident(s) restored")
 total <- DBI::dbGetQuery(con, "SELECT COUNT(*) n, MIN(time) oldest FROM incidents")
 moved <- apply_corrections(con, read_corrections())
 if (length(moved)) message(length(moved), " incident(s) moved to their corrected location")
