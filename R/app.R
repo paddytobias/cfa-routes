@@ -49,6 +49,7 @@ kpi_boxes <- function(s, margin, home = "Home") {
     box(verdict_text("Home first", home), pct(s$first), sprintf("%d of %d incidents", s$first, s$comparable), verdict_colours[["Home first"]], "trophy"),
     box("Within margin", pct(s$within_margin), sprintf("within %g min of the first brigade", margin), verdict_colours[["Within margin"]], "stopwatch", "#000000"),
     box("Ahead of some", pct(s$beats_some), "beats at least one paged brigade", verdict_colours[["Ahead of some paged"]], "ranking-star", "#000000"),
+    box("Incidents ahead", s$beats_some, sprintf("of %d where %s would beat at least one paged brigade", s$comparable, home), "#198754", "hashtag"),
     box("Median difference", if (is.na(s$median_minutes_ahead)) "–" else sprintf("%+.1f min", s$median_minutes_ahead),
         sprintf("to first paged (+ = %s earlier)", home), "#6C757D", "clock")
   )
