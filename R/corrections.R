@@ -64,7 +64,8 @@ correct_incident <- function(con, client, event, lat, lng, home, path = "config/
 # key. deploy.R bundles neither, so the deployed app is always read-only.
 edit_enabled <- function() identical(Sys.getenv("CFA_EDIT"), "1") && nzchar(Sys.getenv("GOOGLE_MAPS_API_KEY"))
 
-# The editor the app is given in edit mode: how to geocode a search and how to save a correction.
+# The editor the app is given in edit mode: how to geocode a search, how to save a correction and
+# how to add a missed pager message. Both saves return the reloaded data.
 make_editor <- function(cfg) {
   client <- google_client(google_key())
   list(
@@ -73,6 +74,12 @@ make_editor <- function(cfg) {
       con <- db_connect(config_database(cfg))
       on.exit(DBI::dbDisconnect(con))
       correct_incident(con, client, event, lat, lng, cfg$home)
+      load_case_data(con, cfg)
+    },
+    add_alert = function(message, time) {
+      con <- db_connect(config_database(cfg))
+      on.exit(DBI::dbDisconnect(con))
+      add_manual_alert(con, client, message, time, cfg$home)
       load_case_data(con, cfg)
     }
   )

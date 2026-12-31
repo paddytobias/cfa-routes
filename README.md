@@ -13,7 +13,6 @@ Would a fire brigade (e.g. Chewton CFA) have reached local incidents faster than
 The app lets you adjust:
 
 - extra turnout time for the home brigade
-- the margin that counts as "within X minutes" of the first brigade
 - a speed factor for all brigades, since Google's times are for ordinary cars
 
 It shows headline figures, a map of the routes, a sortable table of all incidents and a CSV download.
@@ -137,9 +136,13 @@ CFA_EDIT=1 Rscript -e 'shiny::runApp()'
 
 Each incident popup (and the Selected incident card) then has an **Edit location** link. Search for an address or click the map to place the incident, then **Save and re-route**: the app re-routes it from every station, about 13 Routes API requests. The correction is saved to `config/corrections.csv` and the database. Commit both and redeploy to publish it; the daily update re-applies `config/corrections.csv`, so a correction survives a rebuilt database. Editing is never available on the deployed app, which has neither `CFA_EDIT` nor the Google key.
 
+### Add a pager message PagerMon missed
+
+PagerMon sometimes doesn't collect a page. In the same local edit mode, the sidebar has an **Add missed pager message** button. Paste the whole alert (starting with `@@ALERT`, ending with the event number) and enter the date and time it was paged. The app stores the message in `config/manual_alerts.csv`, adds the incident to the database, geocodes it and routes it from every station (about 13 Routes API requests). Check its pin afterwards and use **Edit location** if Google placed it badly. Commit `config/manual_alerts.csv` and the database and redeploy to publish it; `extract_incidents.R` re-applies the file, so the incident survives a rebuilt database. An event already in the history is refused.
+
 ### Turnout zones
 
-The **Turnout zones** tab maps where the home brigade would arrive first, second or later across the district, using the speed factor, home turnout time and margin from the sidebar, plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within `grid_radius_km` (25 km by default) of the home station:
+The **Turnout zones** tab maps where the home brigade would arrive first, second or later across the district, using the speed factor and home turnout time from the sidebar, plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within `grid_radius_km` (25 km by default) of the home station:
 
 ```sh
 Rscript fetch_grid.R         # pilot: 600 station/cell pairs
@@ -187,6 +190,7 @@ The workflow needs these repository secrets: `GOOGLE_MAPS_API_KEY`, `CARTO_BASEM
 | `config/brigade.yml` | Home brigade, neighbours, pager codes and feed searches |
 | `config/stations.csv` | Directory of stations, their addresses and pager codes |
 | `config/corrections.csv` | Human corrections to incident locations, made in the app's local edit mode |
+| `config/manual_alerts.csv` | Pager messages PagerMon missed, added in the app's local edit mode |
 | `data/cfa_routes.sqlite` | Stored incidents, routes and geometry |
 | `data/turnout_area.geojson` | The home brigade's primary turnout area, outlined on the Turnout zones map |
 | `tests/` | Offline tests |

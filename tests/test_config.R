@@ -36,8 +36,8 @@ shipped <- read_brigade_config()
 stopifnot(shipped$home == "Chewton", length(shipped$neighbours) > 0, nrow(config_stations(shipped)) == 1 + length(shipped$neighbours))
 
 # verdict labels and headline use the home brigade's name
-stopifnot(identical(verdict_text(c("Home first", "Within margin", "Home paged"), "Castlemaine"),
-                    c("Castlemaine first", "Within margin", "Castlemaine paged")))
-stopifnot(grepl("Castlemaine would have", headline(list(comparable = 2, first = 1, within_margin = 0, beats_some = 1, slower = 1,
-                                                           median_minutes_ahead = 1), 2, "Castlemaine")))
+stopifnot(identical(verdict_text(c("Home first", "Home paged"), "Castlemaine"),
+                    c("Castlemaine first", "Castlemaine paged")))
+stopifnot(grepl("Castlemaine would have", headline(list(comparable = 2, home_paged = 0, first = 1, beats_some = 1, slower = 1,
+                                                           median_minutes_ahead = 1), "Castlemaine")))
 cat("config tests passed\n")

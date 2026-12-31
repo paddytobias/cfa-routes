@@ -1,6 +1,10 @@
 # Shiny UI and server. The server is a function of the data, so it can be tested
 # without a database (see tests/test_app.R).
 
+# On the turnout zones map, a square is outlined as contested when the home brigade is within this
+# many minutes of the next brigade.
+zone_margin_min <- 2
+
 limits_text <- function(home, radius_km) list(
   "Times are Google's predicted travel times for the same weekday and time of day next week, not the traffic on the night. They are for ordinary cars at legal speeds, not a fire appliance with lights and sirens (use the speed factor to adjust).",
   sprintf("Times run from each station to the incident. They exclude time to get crews to the station and the truck out. Use the turnout slider to see whether %s's lead survives a delay that others don't have.", home),
@@ -38,17 +42,17 @@ app_theme <- function() {
 }
 
 # Dashboard widgets for case_summary(): one value box per headline figure.
-kpi_boxes <- function(s, margin, home = "Home") {
+kpi_boxes <- function(s, home = "Home") {
   pct <- function(n) if (s$comparable) sprintf("%.0f%%", 100 * n / s$comparable) else "–"
   box <- function(title, value, sub, bg, icon, fg = "#FFFFFF") bslib::value_box(
     title = title, value = value, shiny::p(sub), showcase = shiny::icon(icon),
     theme = bslib::value_box_theme(bg = bg, fg = fg), height = "auto")
   bslib::layout_column_wrap(
     width = "150px", fill = FALSE,
-    box("Incidents compared", s$comparable, sprintf("%d where %s was not paged", s$comparable, home), "#343A40", "list-check"),
+    box("Incidents compared", s$comparable, if (s$home_paged > 0) sprintf("%d where %s was paged", s$home_paged, home) else "with a paged brigade to compare", "#343A40", "list-check"),
     box(verdict_text("Home first", home), pct(s$first), sprintf("%d of %d incidents", s$first, s$comparable), verdict_colours[["Home first"]], "trophy"),
-    box("Within margin", pct(s$within_margin), sprintf("within %g min of the first brigade", margin), verdict_colours[["Within margin"]], "stopwatch", "#000000"),
     box("Ahead of some", pct(s$beats_some), "beats at least one paged brigade", verdict_colours[["Ahead of some paged"]], "ranking-star", "#000000"),
+    box("Incidents ahead", s$beats_some, sprintf("of %d where %s would beat at least one paged brigade", s$comparable, home), "#198754", "hashtag"),
     box("Median difference", if (is.na(s$median_minutes_ahead)) "–" else sprintf("%+.1f min", s$median_minutes_ahead),
         sprintf("to first paged (+ = %s earlier)", home), "#6C757D", "clock")
   )
@@ -64,10 +68,10 @@ app_ui <- function(home = "Chewton", radius_km = zone_radius_km) {
       shiny::selectInput("incident", "Incident (or click a marker)", choices = NULL),
       shiny::hr(),
       shiny::sliderInput("handicap", sprintf("Extra time for %s to turn out (min)", home), 0, 10, 0, step = 0.5),
-      shiny::sliderInput("margin", "Within X minutes of the first paged brigade's arrival", 0, 5, 2, step = 0.5),
       shiny::sliderInput("speed", "Speed factor, all brigades (0.9 = trucks 10% slower than Google's car time)", 0.6, 1.2, 0.9, step = 0.05),
+      shiny::checkboxInput("include_home_paged", sprintf("Include incidents where %s was paged", home), TRUE),
       shiny::checkboxInput("complete_only", "Only incidents where every paged brigade could be compared", FALSE),
-    
+      shiny::uiOutput("add_button"),
       shiny::downloadButton("download", "Download table (CSV)", class = "btn-outline-primary")
     ),
     bslib::nav_panel(
@@ -88,7 +92,7 @@ app_ui <- function(home = "Chewton", radius_km = zone_radius_km) {
         bslib::card_header(sprintf("Where would %s be first or second on scene?", home)),
         full_screen = TRUE,
         shiny::uiOutput("zone_note"),
-        shiny::checkboxInput("outline_contested", sprintf("Outline squares where %s is within the margin of the next brigade", home), TRUE),
+        shiny::checkboxInput("outline_contested", sprintf("Outline squares where %s is within %g min of the next brigade", home, zone_margin_min), TRUE),
         shiny::checkboxGroupInput("excluded", "Brigades unable to respond", choices = NULL, inline = TRUE),
         leaflet::leafletOutput("zone_map", height = "65vh")
       )
@@ -141,21 +145,24 @@ incidents_datatable <- function(v, home = "Home") {
 }
 
 # `editor` is NULL on the deployed app. When the app runs locally in edit mode (see
-# edit_enabled()) it is list(geocode = function(address), save = function(event, lat, lng)),
-# where save() stores the correction, re-routes and returns the reloaded data.
+# edit_enabled()) it is list(geocode = function(address), save = function(event, lat, lng),
+# add_alert = function(message, time)), where save() stores a location correction and add_alert()
+# a missed pager message; each re-routes and returns the reloaded data.
 app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, editor = NULL) {
   force(data)
   editable <- !is.null(editor)
   function(input, output, session) {
     current <- shiny::reactiveVal(data)   # replaced after a correction; everything else follows it
+    select_next <- shiny::reactiveVal(NULL)   # an incident the picker should switch to when it next refreshes
     has_routes <- shiny::reactive(nrow(current()$comparison) > 0)
 
     all_verdicts <- shiny::reactive({
-      incident_verdicts(current()$comparison, home, input$speed, input$handicap, input$margin)
+      incident_verdicts(current()$comparison, home, input$speed, input$handicap)
     })
     verdicts <- shiny::reactive({
       v <- all_verdicts()
       if (!is.null(v) && input$complete_only) v <- v[v$complete, ]
+      if (!is.null(v) && !input$include_home_paged) v <- v[!v$home_paged, ]
       v
     })
     selected_ok <- function() shiny::validate(
@@ -166,13 +173,13 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, edito
     output$headline <- shiny::renderText({
       selected_ok()
       excluded <- nrow(all_verdicts()) - nrow(verdicts())
-      paste0(headline(case_summary(verdicts()), input$margin, home),
+      paste0(headline(case_summary(verdicts()), home),
              if (excluded > 0) sprintf(" (%d incident%s excluded: a paged brigade couldn't be compared.)", excluded, if (excluded == 1) "" else "s"))
     })
 
     output$kpis <- shiny::renderUI({
       selected_ok()
-      kpi_boxes(case_summary(verdicts()), input$margin, home)
+      kpi_boxes(case_summary(verdicts()), home)
     })
 
     output$table <- DT::renderDT({ selected_ok(); incidents_datatable(verdicts(), home) })
@@ -197,7 +204,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, edito
     has_zones <- nrow(zone_matrix) > 0 && home %in% colnames(zone_matrix)
     zones <- shiny::reactive({
       shiny::req(has_zones)
-      rank_cells(zone_matrix, home, input$speed, input$handicap, input$excluded, input$margin)
+      rank_cells(zone_matrix, home, input$speed, input$handicap, input$excluded, zone_margin_min)
     })
     zone_cells <- if (has_zones) unique(zone_times[c("cell_id", "lat", "lng")]) else NULL
     zone_tiles <- if (has_zones) cell_bounds(zone_cells, grid_spacing_km(zone_cells)) else NULL
@@ -206,7 +213,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, edito
       shiny::validate(shiny::need(has_zones, "No grid stored yet. Run fetch_grid.R to fetch travel times to a grid of points."))
       share <- zone_summary(zones())
       shiny::p(class = "kpi-note", sprintf(
-        "Of %d squares mapped within %g km of %s: %s. Uses the speed factor, %s turnout time and margin in the sidebar.%s",
+        "Of %d squares mapped within %g km of %s: %s. Uses the speed factor and %s turnout time in the sidebar.%s",
         sum(share), radius_km, home, paste(sprintf("%.0f%% %s", 100 * share / max(1, sum(share)), tolower(names(share))), collapse = ", "), home,
         if (is.null(data$turnout_area)) "" else paste(" Dashed outline:", data$turnout_area$caption)))
     })
@@ -239,7 +246,8 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, edito
 
     # keep the picker in step with the filtered list, and let a marker click choose
     shiny::observe({
-      v <- verdicts(); keep <- shiny::isolate(input$incident)
+      v <- verdicts(); keep <- shiny::isolate(select_next()) %||% shiny::isolate(input$incident)
+      shiny::isolate(select_next(NULL))
       choices <- if (is.null(v)) character() else
         setNames(v$incident, sprintf("%s: %s", format(v$event_time, "%d %b %H:%M"), substr(v$incident_address, 1, 50)))
       shiny::updateSelectInput(session, "incident", choices = choices,
@@ -320,6 +328,39 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, edito
                                     if (is.na(moved)) "not comparable" else if (moved >= 1000) sprintf("%.1f km", moved / 1000) else sprintf("%.0f m", moved),
                                     pt$lat, pt$lng))
     })
+    # ---- Adding a pager message PagerMon missed (local edit mode only) ----
+    output$add_button <- shiny::renderUI({
+      if (editable) shiny::actionButton("add_page", "Add missed pager message", icon = shiny::icon("plus"), class = "btn-outline-primary btn-sm w-100")
+    })
+    shiny::observeEvent(input$add_page, {
+      shiny::req(editable)
+      shiny::showModal(shiny::modalDialog(
+        title = "Add a pager message", easyClose = FALSE,
+        shiny::p(class = "kpi-note", "For an incident PagerMon didn't collect. Paste the whole alert, starting with @@ALERT, and say when it was paged."),
+        shiny::textAreaInput("add_message", NULL, rows = 4, width = "100%", placeholder = "@@ALERT CMAI6 G&SC1 ... F261234567"),
+        shiny::fluidRow(
+          shiny::column(6, shiny::dateInput("add_date", "Date paged", value = as.Date(format(Sys.time(), tz = "Australia/Melbourne")), max = Sys.Date() + 1)),
+          shiny::column(6, shiny::textInput("add_time", "Time paged (24-hour HH:MM)", placeholder = "14:35"))),
+        footer = shiny::tagList(shiny::modalButton("Cancel"),
+                                shiny::actionButton("add_save", "Add and route", class = "btn-primary"))
+      ))
+    })
+    shiny::observeEvent(input$add_save, {
+      shiny::req(editable)
+      paged_at <- parse_page_time(input$add_date, input$add_time)
+      if (is.null(paged_at)) return(shiny::showNotification("Enter the time as HH:MM, e.g. 14:35.", type = "warning"))
+      if (paged_at > Sys.time()) return(shiny::showNotification("That time is in the future.", type = "warning"))
+      reloaded <- tryCatch(
+        shiny::withProgress(message = "Adding and routing from every station", value = 0.5,
+                            editor$add_alert(input$add_message, paged_at)),
+        error = function(e) { shiny::showNotification(paste("Couldn't add:", conditionMessage(e)), type = "error", duration = NULL); NULL })
+      if (is.null(reloaded)) return()
+      select_next(setdiff(reloaded$incidents$incident, current()$incidents$incident)[1])
+      current(reloaded)
+      shiny::removeModal()
+      shiny::showNotification("Pager message added and routed. Check its pin, then commit config/manual_alerts.csv and the database to keep it.", type = "message")
+    })
+
     shiny::observeEvent(input$edit_save, {
       pt <- new_point(); inc <- editing()
       shiny::req(editable, inc)

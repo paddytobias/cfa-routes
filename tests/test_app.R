@@ -14,7 +14,7 @@ data <- list(comparison = comparison,
              stations = data.frame(station = c("Chewton", "Castlemaine"), lat = c(-37.1, -37.0), lng = c(144.2, 144.3)),
              points = data.frame(incident = c("a", "d", "x"), lat = -37.05, lng = 144.25),
              polylines = data.frame(event = character(), station = character(), polyline = character()))
-defaults <- list(handicap = 0, margin = 2, speed = 1, complete_only = TRUE)
+defaults <- list(handicap = 0, speed = 1, complete_only = TRUE, include_home_paged = TRUE)
 
 shiny::testServer(app_server(data), {
   do.call(session$setInputs, defaults)
@@ -29,7 +29,7 @@ shiny::testServer(app_server(data), {
   stopifnot(nrow(verdicts()) == 3, grepl("Across 3 incidents", output$headline), !grepl("excluded", output$headline))
 
   session$setInputs(handicap = 4)                                                             # 4 min turnout delay for Chewton
-  stopifnot(verdicts()$verdict[verdicts()$incident == "a"] == "Within margin")
+  stopifnot(verdicts()$verdict[verdicts()$incident == "a"] == "Slower than all paged")
   tab <- table_for_display(verdicts())
   stopifnot(nrow(tab) == 3, names(tab)[1:2] == c("When", "Incident"), tab$Incident[3] == "ADDR d")   # most negative last
   dt <- incidents_datatable(verdicts())$x
@@ -40,6 +40,18 @@ shiny::testServer(app_server(data), {
 
   session$setInputs(handicap = 0, speed = 0.5)                                                # everyone twice as slow: gaps double
   stopifnot(all.equal(verdicts()$minutes_ahead[verdicts()$incident == "a"], 6))
+})
+
+# incidents where Chewton was paged count by default, and the toggle leaves them out
+paged_data <- data
+paged_data$comparison <- rbind(comparison[comparison$incident %in% c("a", "d"), ],
+                               mk("p", c(Chewton = 5, Castlemaine = 8), c("Chewton", "Castlemaine"), "2026-11-18 10:00:00"))
+paged_data$points <- data.frame(incident = c("a", "d", "p"), lat = -37.05, lng = 144.25)
+shiny::testServer(app_server(paged_data), {
+  do.call(session$setInputs, defaults)
+  stopifnot(nrow(verdicts()) == 3, grepl("Across 3 incidents \\(1 where Chewton was paged\\)", output$headline))
+  session$setInputs(include_home_paged = FALSE)
+  stopifnot(nrow(verdicts()) == 2, !any(verdicts()$home_paged), grepl("Across 2 incidents:", output$headline))
 })
 
 # empty database: a message, not an error
@@ -142,7 +154,7 @@ other <- list(comparison = rbind(
   polylines = data.frame(event = character(), station = character(), polyline = character()))
 shiny::testServer(app_server(other, "Castlemaine", 10), {
   do.call(session$setInputs, defaults)
-  stopifnot(grepl("where Castlemaine was not paged", output$headline), grepl("Castlemaine would have", output$headline),
+  stopifnot(grepl("Castlemaine would have", output$headline),
             !grepl("Chewton", output$headline), nrow(verdicts()) == 2)
   stopifnot(grepl("Castlemaine first", output$kpis$html), !grepl("Chewton", output$kpis$html))
   tab <- table_for_display(verdicts(), "Castlemaine")
@@ -166,9 +178,17 @@ cat("app tests passed\n")
 # ---- location editing: only offered with an editor; saving swaps in the reloaded data
 stopifnot(!grepl("Edit location", incident_popup(incident_verdicts(comparison, "Chewton"), "Chewton")[1]),
           grepl("edit_incident", incident_popup(incident_verdicts(comparison, "Chewton"), "Chewton", editable = TRUE)[1], fixed = TRUE))
-saved <- NULL
+saved <- NULL; added <- NULL
 editor <- list(
   geocode = function(address) list(lat = -37.04, lng = 144.26),
+  add_alert = function(message, time) {
+    added <<- list(message = message, time = time)
+    more <- data
+    more$comparison <- rbind(comparison, mk("n", c(Chewton = 5, Castlemaine = 8), "Castlemaine", "2026-11-12 10:00:00"))
+    more$incidents <- rbind(inc_df, transform(inc_df[1, ], incident = "n"))
+    more$points <- rbind(data$points, data.frame(incident = "n", lat = -37.05, lng = 144.25))
+    more
+  },
   save = function(event, lat, lng) {
     saved <<- list(event = event, lat = lat, lng = lng)
     moved <- data; moved$points$lat[moved$points$incident == event] <- lat; moved$points$lng[moved$points$incident == event] <- lng
@@ -186,10 +206,19 @@ shiny::testServer(app_server(c(data, list(incidents = inc_df)), editor = editor)
   session$setInputs(edit_map_click = list(lat = -37.02, lng = 144.27), edit_save = 3)
   stopifnot(identical(saved, list(event = "a", lat = -37.02, lng = 144.27)),
             current()$points$lat[current()$points$incident == "a"] == -37.02)
+  # adding a missed pager message: a bad time is refused; a good one reaches the editor
+  session$setInputs(add_message = "@@ALERT x", add_date = as.Date("2026-11-10"), add_time = "25:99", add_save = 1)
+  stopifnot(is.null(added))
+  session$setInputs(add_time = "14:35", add_save = 2)
+  stopifnot(identical(added$message, "@@ALERT x"), added$time == as.POSIXct("2026-11-10 14:35:00", tz = tzm))
+  session$setInputs(complete_only = FALSE)
+  stopifnot("n" %in% verdicts()$incident)
 })
 shiny::testServer(app_server(c(data, list(incidents = inc_df))), {              # deployed app: no editor, so edits are ignored
   do.call(session$setInputs, defaults)
   session$setInputs(incident = "a", edit_incident = "a", edit_map_click = list(lat = -37.02, lng = 144.27), edit_save = 1)
+  stopifnot(identical(current()$points, data$points))
+  session$setInputs(add_message = "@@ALERT x", add_date = as.Date("2026-11-10"), add_time = "14:35", add_save = 1)
   stopifnot(identical(current()$points, data$points))
 })
 message("editor tests passed")
