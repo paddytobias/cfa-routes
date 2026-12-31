@@ -13,7 +13,6 @@ Would a fire brigade (e.g. Chewton CFA) have reached local incidents faster than
 The app lets you adjust:
 
 - extra turnout time for the home brigade
-- the margin that counts as "within X minutes" of the first brigade
 - a speed factor for all brigades, since Google's times are for ordinary cars
 
 It shows headline figures, a map of the routes, a sortable table of all incidents and a CSV download.
@@ -143,7 +142,7 @@ PagerMon sometimes doesn't collect a page. In the same local edit mode, the side
 
 ### Turnout zones
 
-The **Turnout zones** tab maps where the home brigade would arrive first, second or later across the district, using the speed factor, home turnout time and margin from the sidebar, plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within `grid_radius_km` (25 km by default) of the home station:
+The **Turnout zones** tab maps where the home brigade would arrive first, second or later across the district, using the speed factor and home turnout time from the sidebar, plus a "brigades unable to respond" scenario. It needs travel times from every station to a 1 km grid within `grid_radius_km` (25 km by default) of the home station:
 
 ```sh
 Rscript fetch_grid.R         # pilot: 600 station/cell pairs

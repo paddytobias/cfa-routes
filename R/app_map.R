@@ -1,8 +1,8 @@
 # Leaflet building blocks for the app. They take data and return map objects.
 
 verdict_colours <- c(
-  "Home first" = "#0072B2", "Within margin" = "#56B4E9", "Ahead of some paged" = "#E69F00",
-  "Slower than all paged" = "#D55E00", "Home paged" = "#999999", "No comparison" = "#CCCCCC"
+  "Home first" = "#0072B2", "Ahead of some paged" = "#E69F00",
+  "Slower than all paged" = "#D55E00", "No comparison" = "#CCCCCC"
 )
 
 # A link in a popup that asks the server to open the location editor for `id`. Empty unless the
@@ -42,7 +42,9 @@ station_map <- function(stations) {
 base_map <- function(stations, home = "Home") {
   station_map(stations) |>
     leaflet::addLegend("bottomright", colors = unname(verdict_colours), labels = verdict_text(names(verdict_colours), home),
-                       title = sprintf("Incident: %s vs paged", home), opacity = 1)
+                       title = sprintf("Incident: %s vs paged", home), opacity = 1) |>
+    leaflet::addLegend("bottomright", colors = "#FFFFFF; border: 2px dotted #000000; border-radius: 50%; width: 14px; height: 14px",
+                       labels = sprintf("%s was paged", home), opacity = 1)
 }
 
 zone_colours <- c("First" = "#0072B2", "Second" = "#E69F00", "Third" = "#009E73",
@@ -126,6 +128,14 @@ add_incident_markers <- function(map, verdicts, points, home = "Home", editable 
   map <- leaflet::clearGroup(map, "incidents")
   if (is.null(verdicts) || nrow(verdicts) == 0) return(map)
   d <- merge(verdicts, points[c("incident", "lat", "lng")], by = "incident")
+  # A dotted ring marks the incidents the home brigade was paged to. It sits under the dot, which
+  # keeps its verdict colour, and doesn't take clicks.
+  paged <- d[d$home_paged, ]
+  if (nrow(paged) > 0) {
+    map <- leaflet::addCircleMarkers(map, data = paged, lng = ~lng, lat = ~lat, radius = 12, weight = 2.5,
+                                     color = "#000000", dashArray = "1 5", fill = FALSE, opacity = 1,
+                                     options = leaflet::pathOptions(interactive = FALSE), group = "incidents")
+  }
   leaflet::addCircleMarkers(map, data = d, lng = ~lng, lat = ~lat, layerId = ~incident, radius = 7,
                             weight = 1, color = "#333333", fillColor = unname(verdict_colours[as.character(d$verdict)]),
                             fillOpacity = 0.9, popup = incident_popup(d, home, editable), group = "incidents")

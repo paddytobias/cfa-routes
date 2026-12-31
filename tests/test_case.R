@@ -13,19 +13,23 @@ v1 <- function(comp, ...) incident_verdicts(comp, ...)$verdict
 
 # verdicts, one by one (Chewton is never paged here: its pager isn't on the feed)
 stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Home first")
-stopifnot(v1(mk("b", c(Chewton = 9, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Within margin")   # 1 min behind
+stopifnot(v1(mk("b", c(Chewton = 9, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Ahead of some paged")   # 1 min behind the first
 stopifnot(v1(mk("c", c(Chewton = 11, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Ahead of some paged")
 stopifnot(v1(mk("d", c(Chewton = 15, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))) == "Slower than all paged")
-stopifnot(v1(mk("e", c(Chewton = 5, Castlemaine = 8), "Chewton")) == "Home paged")
+e <- incident_verdicts(mk("e", c(Chewton = 5, Castlemaine = 8), "Chewton"))
+stopifnot(e$home_paged, e$verdict == "No comparison")                                               # only Chewton paged
+# Chewton paged as well as a neighbour: it keeps its verdict and is flagged, and is left out of the summary
+p2 <- incident_verdicts(rbind(mk("p", c(Chewton = 5, Castlemaine = 8), c("Chewton", "Castlemaine")),
+                              mk("q", c(Chewton = 5, Castlemaine = 8), "Castlemaine")))
+stopifnot(p2$home_paged[p2$incident == "p"], !p2$home_paged[p2$incident == "q"], all(p2$verdict == "Home first"),
+          case_summary(p2)$comparable == 1, case_summary(p2)$home_paged == 1)
 stopifnot(v1(mk("f", c(Chewton = 5, Castlemaine = 8), character(), n_paged = 0L)) == "No comparison")
 stopifnot(v1(mk("g", c(Castlemaine = 8), "Castlemaine")) == "No comparison")                       # Chewton never routed
 stopifnot(v1(mk("h", c(Chewton = NA, Castlemaine = 8), "Castlemaine")) == "No comparison")          # Chewton route failed
 
-# parameters: margin, handicap (Chewton only), speed factor (everyone)
+# parameters: handicap (Chewton only), speed factor (everyone)
 b <- mk("b", c(Chewton = 9, Castlemaine = 8, Harcourt = 12), c("Castlemaine", "Harcourt"))
-stopifnot(v1(b, margin_min = 0.5) == "Ahead of some paged")
-stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine"), handicap_min = 4) == "Within margin")   # 9 vs 8
-stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine"), handicap_min = 4, margin_min = 0) == "Slower than all paged")
+stopifnot(v1(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine"), handicap_min = 4) == "Slower than all paged")   # 9 vs 8
 r <- incident_verdicts(b, speed_factor = 0.5); stopifnot(r$home_eta == 18, r$first_paged_eta == 16)
 
 # fields
@@ -46,8 +50,8 @@ vs <- incident_verdicts(comp)
 stopifnot(identical(vs$incident, c("e", "d", "c", "a")))
 s <- case_summary(vs)
 stopifnot(s$incidents == 4, s$comparable == 3, s$home_paged == 1, s$first == 1, s$beats_some == 2, s$slower == 1,
-          s$within_margin == 0, s$median_minutes_ahead == -3)    # (3, -3, -7) -> -3
-h <- headline(s, 2)
+          s$median_minutes_ahead == -3)    # (3, -3, -7) -> -3
+h <- headline(s)
 stopifnot(grepl("1 of 3 \\(33%\\)", h), grepl("slower than every paged brigade in 1 of 3", h), grepl("-3.0 min", h))
 stopifnot(grepl("No incidents", headline(case_summary(incident_verdicts(mk("e", c(Chewton = 5), "Chewton"))), 2)))
 

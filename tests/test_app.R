@@ -14,7 +14,7 @@ data <- list(comparison = comparison,
              stations = data.frame(station = c("Chewton", "Castlemaine"), lat = c(-37.1, -37.0), lng = c(144.2, 144.3)),
              points = data.frame(incident = c("a", "d", "x"), lat = -37.05, lng = 144.25),
              polylines = data.frame(event = character(), station = character(), polyline = character()))
-defaults <- list(handicap = 0, margin = 2, speed = 1, complete_only = TRUE)
+defaults <- list(handicap = 0, speed = 1, complete_only = TRUE)
 
 shiny::testServer(app_server(data), {
   do.call(session$setInputs, defaults)
@@ -29,7 +29,7 @@ shiny::testServer(app_server(data), {
   stopifnot(nrow(verdicts()) == 3, grepl("Across 3 incidents", output$headline), !grepl("excluded", output$headline))
 
   session$setInputs(handicap = 4)                                                             # 4 min turnout delay for Chewton
-  stopifnot(verdicts()$verdict[verdicts()$incident == "a"] == "Within margin")
+  stopifnot(verdicts()$verdict[verdicts()$incident == "a"] == "Slower than all paged")
   tab <- table_for_display(verdicts())
   stopifnot(nrow(tab) == 3, names(tab)[1:2] == c("When", "Incident"), tab$Incident[3] == "ADDR d")   # most negative last
   dt <- incidents_datatable(verdicts())$x
