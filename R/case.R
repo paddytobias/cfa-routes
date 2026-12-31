@@ -55,14 +55,12 @@ incident_verdicts <- function(comparison, home = "Chewton", speed_factor = 1,
 
 # Counts over the incidents where a home-vs-paged comparison exists.
 case_summary <- function(verdicts) {
-  # Incidents where the home brigade was really paged are counted, but not in the comparison.
-  comparable <- verdicts[!verdicts$home_paged & verdicts$verdict %in% c("Home first",
-                                                  "Ahead of some paged", "Slower than all paged"), ]
+  comparable <- verdicts[verdicts$verdict %in% c("Home first", "Ahead of some paged", "Slower than all paged"), ]
   v <- comparable$verdict
   list(
     incidents = nrow(verdicts),
     comparable = nrow(comparable),
-    home_paged = sum(verdicts$home_paged),
+    home_paged = sum(comparable$home_paged),
     first = sum(v == "Home first"),
     beats_some = sum(comparable$beats_some),
     slower = sum(v == "Slower than all paged"),
@@ -75,11 +73,13 @@ headline <- function(summary, home = "Home") {
   if (summary$comparable == 0) return(sprintf("No incidents with a %s-versus-paged comparison yet.", home))
   pct <- function(n) sprintf("%d of %d (%.0f%%)", n, summary$comparable, 100 * n / summary$comparable)
   sprintf(paste0(
-    "Across %d incidents where %s was not paged: %s would have arrived before the first ",
+    "Across %d incidents%s: %s would have arrived before the first ",
     "paged brigade in %s, and ahead of at least one paged brigade in %s. ",
     "It would have been slower than every paged brigade in %s. ",
     "Median difference to the first paged brigade: %+.1f min (positive = %s earlier)."),
-    summary$comparable, home, home, pct(summary$first),
+    summary$comparable,
+    if (summary$home_paged > 0) sprintf(" (%d where %s was paged)", summary$home_paged, home) else "",
+    home, pct(summary$first),
     pct(summary$beats_some), pct(summary$slower), summary$median_minutes_ahead, home)
 }
 

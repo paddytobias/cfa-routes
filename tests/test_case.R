@@ -22,7 +22,8 @@ stopifnot(e$home_paged, e$verdict == "No comparison")                           
 p2 <- incident_verdicts(rbind(mk("p", c(Chewton = 5, Castlemaine = 8), c("Chewton", "Castlemaine")),
                               mk("q", c(Chewton = 5, Castlemaine = 8), "Castlemaine")))
 stopifnot(p2$home_paged[p2$incident == "p"], !p2$home_paged[p2$incident == "q"], all(p2$verdict == "Home first"),
-          case_summary(p2)$comparable == 1, case_summary(p2)$home_paged == 1)
+          case_summary(p2)$comparable == 2, case_summary(p2)$home_paged == 1,
+          grepl("1 where Chewton was paged", headline(case_summary(p2), "Chewton")))
 stopifnot(v1(mk("f", c(Chewton = 5, Castlemaine = 8), character(), n_paged = 0L)) == "No comparison")
 stopifnot(v1(mk("g", c(Castlemaine = 8), "Castlemaine")) == "No comparison")                       # Chewton never routed
 stopifnot(v1(mk("h", c(Chewton = NA, Castlemaine = 8), "Castlemaine")) == "No comparison")          # Chewton route failed
@@ -49,7 +50,7 @@ comp <- rbind(mk("a", c(Chewton = 5, Castlemaine = 8), "Castlemaine", t = "2026-
 vs <- incident_verdicts(comp)
 stopifnot(identical(vs$incident, c("e", "d", "c", "a")))
 s <- case_summary(vs)
-stopifnot(s$incidents == 4, s$comparable == 3, s$home_paged == 1, s$first == 1, s$beats_some == 2, s$slower == 1,
+stopifnot(s$incidents == 4, s$comparable == 3, s$home_paged == 0, s$first == 1, s$beats_some == 2, s$slower == 1,
           s$median_minutes_ahead == -3)    # (3, -3, -7) -> -3
 h <- headline(s)
 stopifnot(grepl("1 of 3 \\(33%\\)", h), grepl("slower than every paged brigade in 1 of 3", h), grepl("-3.0 min", h))

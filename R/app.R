@@ -49,7 +49,7 @@ kpi_boxes <- function(s, home = "Home") {
     theme = bslib::value_box_theme(bg = bg, fg = fg), height = "auto")
   bslib::layout_column_wrap(
     width = "150px", fill = FALSE,
-    box("Incidents compared", s$comparable, sprintf("%d where %s was not paged", s$comparable, home), "#343A40", "list-check"),
+    box("Incidents compared", s$comparable, if (s$home_paged > 0) sprintf("%d where %s was paged", s$home_paged, home) else "with a paged brigade to compare", "#343A40", "list-check"),
     box(verdict_text("Home first", home), pct(s$first), sprintf("%d of %d incidents", s$first, s$comparable), verdict_colours[["Home first"]], "trophy"),
     box("Ahead of some", pct(s$beats_some), "beats at least one paged brigade", verdict_colours[["Ahead of some paged"]], "ranking-star", "#000000"),
     box("Incidents ahead", s$beats_some, sprintf("of %d where %s would beat at least one paged brigade", s$comparable, home), "#198754", "hashtag"),
@@ -69,6 +69,7 @@ app_ui <- function(home = "Chewton", radius_km = zone_radius_km) {
       shiny::hr(),
       shiny::sliderInput("handicap", sprintf("Extra time for %s to turn out (min)", home), 0, 10, 0, step = 0.5),
       shiny::sliderInput("speed", "Speed factor, all brigades (0.9 = trucks 10% slower than Google's car time)", 0.6, 1.2, 0.9, step = 0.05),
+      shiny::checkboxInput("include_home_paged", sprintf("Include incidents where %s was paged", home), TRUE),
       shiny::checkboxInput("complete_only", "Only incidents where every paged brigade could be compared", FALSE),
       shiny::uiOutput("add_button"),
       shiny::downloadButton("download", "Download table (CSV)", class = "btn-outline-primary")
@@ -161,6 +162,7 @@ app_server <- function(data, home = "Chewton", radius_km = zone_radius_km, edito
     verdicts <- shiny::reactive({
       v <- all_verdicts()
       if (!is.null(v) && input$complete_only) v <- v[v$complete, ]
+      if (!is.null(v) && !input$include_home_paged) v <- v[!v$home_paged, ]
       v
     })
     selected_ok <- function() shiny::validate(

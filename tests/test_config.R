@@ -38,6 +38,6 @@ stopifnot(shipped$home == "Chewton", length(shipped$neighbours) > 0, nrow(config
 # verdict labels and headline use the home brigade's name
 stopifnot(identical(verdict_text(c("Home first", "Home paged"), "Castlemaine"),
                     c("Castlemaine first", "Castlemaine paged")))
-stopifnot(grepl("Castlemaine would have", headline(list(comparable = 2, first = 1, beats_some = 1, slower = 1,
+stopifnot(grepl("Castlemaine would have", headline(list(comparable = 2, home_paged = 0, first = 1, beats_some = 1, slower = 1,
                                                            median_minutes_ahead = 1), "Castlemaine")))
 cat("config tests passed\n")

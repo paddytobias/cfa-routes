@@ -14,7 +14,7 @@ data <- list(comparison = comparison,
              stations = data.frame(station = c("Chewton", "Castlemaine"), lat = c(-37.1, -37.0), lng = c(144.2, 144.3)),
              points = data.frame(incident = c("a", "d", "x"), lat = -37.05, lng = 144.25),
              polylines = data.frame(event = character(), station = character(), polyline = character()))
-defaults <- list(handicap = 0, speed = 1, complete_only = TRUE)
+defaults <- list(handicap = 0, speed = 1, complete_only = TRUE, include_home_paged = TRUE)
 
 shiny::testServer(app_server(data), {
   do.call(session$setInputs, defaults)
@@ -40,6 +40,18 @@ shiny::testServer(app_server(data), {
 
   session$setInputs(handicap = 0, speed = 0.5)                                                # everyone twice as slow: gaps double
   stopifnot(all.equal(verdicts()$minutes_ahead[verdicts()$incident == "a"], 6))
+})
+
+# incidents where Chewton was paged count by default, and the toggle leaves them out
+paged_data <- data
+paged_data$comparison <- rbind(comparison[comparison$incident %in% c("a", "d"), ],
+                               mk("p", c(Chewton = 5, Castlemaine = 8), c("Chewton", "Castlemaine"), "2026-11-18 10:00:00"))
+paged_data$points <- data.frame(incident = c("a", "d", "p"), lat = -37.05, lng = 144.25)
+shiny::testServer(app_server(paged_data), {
+  do.call(session$setInputs, defaults)
+  stopifnot(nrow(verdicts()) == 3, grepl("Across 3 incidents \\(1 where Chewton was paged\\)", output$headline))
+  session$setInputs(include_home_paged = FALSE)
+  stopifnot(nrow(verdicts()) == 2, !any(verdicts()$home_paged), grepl("Across 2 incidents:", output$headline))
 })
 
 # empty database: a message, not an error
@@ -142,7 +154,7 @@ other <- list(comparison = rbind(
   polylines = data.frame(event = character(), station = character(), polyline = character()))
 shiny::testServer(app_server(other, "Castlemaine", 10), {
   do.call(session$setInputs, defaults)
-  stopifnot(grepl("where Castlemaine was not paged", output$headline), grepl("Castlemaine would have", output$headline),
+  stopifnot(grepl("Castlemaine would have", output$headline),
             !grepl("Chewton", output$headline), nrow(verdicts()) == 2)
   stopifnot(grepl("Castlemaine first", output$kpis$html), !grepl("Chewton", output$kpis$html))
   tab <- table_for_display(verdicts(), "Castlemaine")
